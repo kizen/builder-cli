@@ -16,6 +16,10 @@ called out explicitly under **Changed** or **Removed**.
 
 ### Added
 
+- **Variable steps can read a field from a record variable**
+  (`source_subtype: record_variable_field`); see
+  `kizen automations step-types show initialize_variable`.
+
 - **`kizen business-variables list|set|delete`** reads and writes business
   variables, the values merge fields use as `{{ business_variable.<api_name> }}`.
   `set` creates a variable or changes its value or name, and leaves the
@@ -180,6 +184,9 @@ called out explicitly under **Changed** or **Removed**.
   matches the warning on the UI's "Active?" toggle.
 
 ### Fixed
+
+- **`automations diff` no longer reports `value_html: ''` on
+  `initialize_variable` sources.**
 
 - **A field reference or merge field on an object that doesn't exist fails the
   dry run with the step and the reference.** It used to print only *"HTTP 404:
