@@ -76,6 +76,13 @@ called out explicitly under **Changed** or **Removed**.
   variable a Schedule Activity step saved the activity's id to. Before this,
   the CLI dropped that setting when it wrote a goal back.
 
+- **`kizen fields where-used <object> <field>`** lists what uses a field:
+  automations (down to the step, trigger or condition), forms, surveys,
+  messages, dashboards, homepages, chart groups, filter groups, smart
+  connectors, broadcasts, activities, and how many records hold a value.
+  `fields delete` shows the same as a `used_by` line in its preview and still
+  deletes.
+
 ### Changed
 
 - `kizen init` now asks for the API key, then the user id, then the business

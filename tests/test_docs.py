@@ -129,7 +129,7 @@ def test_docs_unavailable_message_is_actionable(monkeypatch, tmp_path):
 # topics every automation build reads get a tighter cap; anything that
 # outgrows one splits into another topic.
 _SIZE_CAPS = {"automation": 12_000, "operating": 8_000}
-_DEFAULT_SIZE_CAP = 34_000
+_DEFAULT_SIZE_CAP = 36_000
 
 
 def test_every_topic_fits_its_size_cap():

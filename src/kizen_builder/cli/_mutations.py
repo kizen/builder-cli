@@ -57,7 +57,9 @@ def _render_plan(
     table.add_column("preview")
     for i, op in enumerate(plan.operations, 1):
         preview = ", ".join(
-            f"{k}={v}" for k, v in op.preview.items() if k not in ("env", "step_keys")
+            f"{k}={escape(str(v))}"
+            for k, v in op.preview.items()
+            if k not in ("env", "step_keys")
         )
         table.add_row(str(i), op.action, op.kind, op.key, preview)
     target.print(table)
