@@ -63,9 +63,12 @@ Why a translator is mandatory rather than nice-to-have:
   Derived read-only keys are expected and never sent: `yes_steps`/`no_steps`
   on a condition, and the message fields (`subject`, `content`, `name`, …) a
   `notify_member_via_email`/`_text` read flattens into the block (confirmed
-  live 2026-10-16). A whole non-empty `step_*`/`action_*` block the CLI
-  doesn't read for that step's type stops the same verbs, forwarding types
-  included.
+  live 2026-10-16). The AI steps' fallback model and `output_format` are
+  never sent either, nor Create Related Record's owner and stage resolution
+  and `new_entity_fields`: Kizen keeps them when a PUT leaves them out
+  (confirmed live 2026-11-25). A whole non-empty `step_*`/`action_*` block
+  the CLI doesn't read for that step's type stops the same verbs, forwarding
+  types included.
 
 Also: **automation updates need PUT, not PATCH.** PATCH refuses step/trigger
 changes, and PUT requires the current `revision` as `last_revision`.
@@ -101,7 +104,7 @@ value on either side still shows. Confirmed live 2026-10-27:
 | `error_notification_email` | `''` |
 | `deduplicate_array` on `initialize_variable`/`update_variable` | `false` |
 | `array_separator` on a static source whose `value` is a list | `'comma'` |
-| `value_html` on an `update_variable` source | `''` |
+| `value_html` on an `initialize_variable` or `update_variable` source | `''` |
 | `description` on a step or trigger | the live description, for a step or trigger whose `id` matches. For one the spec adds, a fixed text per type: `Initialize Variable`, `Update Variable`, `Action: Search Records`, `Action: Schedule Activity`, `Loop`, `Next/Finish`, `Exit Loop`, `Condition`, `Branch`, `Merge Branches`, `Delay`, `Stop Execution`, and `Manual` for the manual trigger. Other types compare as sent |
 
 ## Read→write transforms
@@ -203,7 +206,7 @@ strips volatile keys. Some survive it — `http_request` round-trips clean. A
 | `start_automation` | `automation_ids`, `relationship_field_ids`. Each `relationship_field_ids` entry accepts an `"object.field"` ref (or a bare name on `target_object`), as with `archive_record`. Every target must be active, or Kizen 400s "Automation not found" for any record source; the CLI refuses it at plan time (`inactive_start_targets`) |
 | `archive_record` | `relationship_field_ids` (the spec's `relationship_fields`, `"object.field"` refs, resolve to it), `automation_variable_name`. `record_source` is `this_record`, `related_object_field` or `automation_variable`; `this_record` stores relationship fields sent beside it (confirmed live 2026-11-17) |
 | `send_related_contact_email` / `_text` | `send_to_contact_field` (bare UUID; a ref resolves, and a missing one is a plan-time error naming the Contacts relationship fields), `email` / `text` as `{"id": uuid}` |
-| variable sources (`initialize_variable`, `update_variable`, extraction `input_value_source`) | `field` (bare UUID); the CLI sends a `field_ref` or `field_id` as `field`. A source with `field_id` and no `field` is a 400, "field is required" (confirmed live 2026-11-17) |
+| variable sources (`initialize_variable`, `update_variable`, extraction `input_value_source`) | `field` (bare UUID); the CLI sends a `field_ref` or `field_id` as `field`. A source with `field_id` and no `field` is a 400, "field is required" (confirmed live 2026-11-17). A `record_variable_field` source takes `variable` (the name) and `field` on that variable's object (confirmed live 2026-11-25) |
 | `assign_team_member` | the `*_id` dialect: `role_id`, `employee_id`, `employee_ids`, `field_id`, `related_field_id`. Its `type` is its own six-value enum (`kizen automations step-types show assign_team_member`) |
 | `go_to_automation_step` | `step_key`, pointing at a synthesized key |
 
@@ -378,7 +381,13 @@ GET /api/automation2/automation-execution/<execution-id>
 GET /api/automation2/automation-execution/<execution-id>/history
 ```
 
-- `size` maxes at 100.
+- The list is cursor-paginated: the response is `{count, links: {previous,
+  next}, prev_cursor, next_cursor, results}`, and `cursor=<next_cursor>`
+  (with the same filters and `size`) fetches the next page; `next_cursor` is
+  null on the last one. There is no DRF `next` key. `size` is capped at 100;
+  a missing or invalid `size` gives 25, and `page_size` is ignored. `count`
+  is the length of the current page, not a total. Results come newest first
+  (confirmed live 2026-11-18).
 - On a halted execution the detail carries `paused_on_step` (`{id, type,
   branching_step, label}`).
 - **No trailing slash**: `…/<execution-id>/` 404s with an HTML page.
@@ -453,10 +462,11 @@ rule.
 | An option field's label resolves to its UUID; an unknown label is refused. Kizen answers a label with a 500, or saves an automation it can't read | `_option_labels_to_ids` | 2026-10-30 |
 | A condition needs at least one rule (empty `query`, a group with no `filters`, `in_group` with no `group_ids`); the UI shows an error on an empty one | `_condition_rules_problem` | reported 2026-09-29 |
 | A filter value can't hold a `{{ … }}` merge field; Kizen stores it as text and matches nothing | `_refuse_merge_fields` | 2026-11-02 |
+| A `{{ … }}` token naming the trigger record in another step's form is refused (a warning when the live step already carries it) | `merge_fields.TEXT_SITES`, `check_step`, `merge_fields_against_live` | 2026-11-25 |
 | The plan warns about each compiled rule without a `view_model` | `_unlaid_rule_warnings` | — |
 | Webhook `headers` only with `http_header`, `secret` only with `basic_auth` (Kizen drops them silently); retired `auth_header_name`/`auth_header_value` refused | `TriggerWebhookConfig._validate_auth` | 2026-10-27 |
 | Webhook header names are 2-100 characters | `WebhookAuthHeader` | 2026-10-27 |
-| Each webhook header's `html_value` is filled the way the UI does | `_webhook_auth` | 2026-10-27 |
+| Each webhook header's `html_value` is filled the way the UI does, and re-rendered on create/update when stale | `_webhook_auth` | 2026-10-27 |
 | On update, a webhook trigger that leaves out `auth_type` keeps its live auth | `_carry_webhook_auth` | 2026-10-27 |
 | A date trigger's `time` and `period` are required unless `on_day_and_time`; either missing is a 400 ("This field is required.") | `TriggerOnOrAroundDateConfig._time_unless_from_field` | 2026-11-16 |
 | A schedule's `time` is required with a left-out or `specific_time` `time_offset` | `ScheduleOnOrAroundDateConfig._time_when_specific` | 2026-11-16 |
@@ -473,7 +483,7 @@ rule.
 | An LLM destination's relationship hop is auto-detected when exactly one exists, else refused; a choice destination's `options` fill from the field | `_resolve_llm_destinations` | 2026-07-27 |
 | LLM `business_plugin_app_id` fills from the catalog; a model the catalog doesn't list is refused without an explicit id; an id of another provider is refused | `_resolve_llm_plugin_app`, `ActionLlmCallConfig` | 2026-10-30 |
 | More than one destination on `call_llm`, `file_content_extraction` or `audio_transcription` needs `is_advanced: true` | `_check_destinations` | 2026-11-17 |
-| `html_prompt` is derived from `prompt` | `_step_call_llm` | — |
+| Each step text's HTML side (`html_prompt`, `value_html`, `html_content`, `new_entity_name_html`, a `schedule_activity` `note`) is rendered from the plain text when left out or stale | `merge_fields.render_html`, `_text_html`, `_render_text_html` | 2026-11-25 |
 | `mcp_server` and `run_tools_as` are set together or not at all | `_llm_tools_pairing_problem` | 2026-10-27 |
 | A `start_automation` target must be active | `inactive_start_targets`, `_built_block_problem` | 2026-10-30 |
 | A `create_related_entity` can't create a Contact | `_contact_creation_problem` | 2026-10-30 |
@@ -517,9 +527,11 @@ needs them. Each keeps its date here.
 - **Array variables in the builder.** `array_aggregation_mode` is "Choose
   Source Handling" (*Add All Sources* / *First Non-Blank Source Only*) and
   `deduplicate_array` is "Unique Values Only". Confirmed live 2026-10-14.
-- **`schedule_activity.note` and `html_note`.** Kizen stores them separately,
-  and a PUT without `html_note` clears it while `note` survives (the
-  `step-types show schedule_activity` note). Confirmed live 2026-10-06.
+- **`schedule_activity.note` and `html_note`.** The builder stores the note
+  as HTML in `note` and leaves `html_note` null. `html_note` doesn't reach
+  the scheduled activity: a step's `html_note` comes back null on the
+  activity, `note` filled, and merge fields render from a plain `note` and a
+  spanned one alike. Confirmed live 2026-11-25.
 - **`schedule_activity` times.** A `specific_time` takes `time` on a 24-hour
   clock: `"21:00"` saves, unlike the date trigger's 12-hour `time`.
   Confirmed live 2026-10-30.

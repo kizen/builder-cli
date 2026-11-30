@@ -919,14 +919,18 @@ _DERIVED_VARIABLE_KEYS = frozenset({"is_array_item_variable", "source_array_vari
 
 def _diffable_variable(var: Any) -> Any:
     """A variable definition as `diff` compares it: without the keys the
-    server derives from a loop, and with a null key the same as an absent
-    one, since a spec can't send null and an omitted key reads back null."""
+    server derives from a loop, with a null key the same as an absent one,
+    since a spec can't send null and an omitted key reads back null, and with
+    an absent `is_return_variable` as the false Kizen stores for it."""
     if not isinstance(var, dict):
         return var
     return {
-        k: v
-        for k, v in var.items()
-        if k not in _DERIVED_VARIABLE_KEYS and v is not None
+        "is_return_variable": False,
+        **{
+            k: v
+            for k, v in var.items()
+            if k not in _DERIVED_VARIABLE_KEYS and v is not None
+        },
     }
 
 
@@ -940,7 +944,7 @@ def _with_default_description(item: dict[str, Any]) -> dict[str, Any]:
 def _diffable_variable_block(step_type: str, block: dict[str, Any]) -> dict[str, Any]:
     """An initialize_variable/update_variable block with its omitted defaults
     filled in: `deduplicate_array`, a static list source's `array_separator`,
-    and an update_variable source's `value_html`."""
+    and a source's `value_html`."""
     out = {**_VARIABLE_BLOCK_DEFAULTS, **block}
     if step_type == "initialize_variable" and "variable" in out:
         out["variable"] = _diffable_variable(out["variable"])
@@ -952,8 +956,7 @@ def _diffable_variable_block(step_type: str, block: dict[str, Any]) -> dict[str,
                     src.get("value"), list
                 ):
                     src = {"array_separator": "comma", **src}
-                if step_type == "update_variable":
-                    src = {"value_html": "", **src}
+                src = {"value_html": "", **src}
             sources.append(src)
         out["sources"] = sources
     return out
