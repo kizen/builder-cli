@@ -65,6 +65,11 @@ called out explicitly under **Changed** or **Removed**.
   operational connector also sets it inactive. Run `smart-connectors activate`
   afterwards.
 
+- **Goals can wait for one scheduled activity.** An Activity Logged trigger
+  inside a goal takes `scheduled_activity_variable`, the String or UUID
+  variable a Schedule Activity step saved the activity's id to. Before this,
+  the CLI dropped that setting when it wrote a goal back.
+
 ### Changed
 
 - `kizen init` now asks for the API key, then the user id, then the business
