@@ -14,6 +14,8 @@ called out explicitly under **Changed** or **Removed**.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-11-30
+
 ### Added
 
 - **Variable steps can read a field from a record variable**
@@ -29,13 +31,6 @@ called out explicitly under **Changed** or **Removed**.
   them to ids and refuses unknown ones. `kizen mcp-servers upstreams` lists
   upstream servers and their tools. Creating and authorizing upstreams stays
   in Kizen.
-
-- `kizen toolbar-templates list|get|create|update|delete`: build a toolbar
-  template from a spec of objects, plugin pages, links and categories. Plugin
-  pages are rebuilt from the installed plugin on every write, and `update
-  <template>` with no spec re-saves them after a plugin release; plugin
-  toolbar-item references are kept as references. Nothing applies a template
-  to users.
 
 - **`kizen automations step-types`** shows what a step's or trigger's config
   block takes, with no environment. `step-types show <type>` prints entries
@@ -339,6 +334,15 @@ called out explicitly under **Changed** or **Removed**.
   `automations steps add` and `steps edit` run the same checks.
 
 ## [0.7.0] — 2026-11-16
+
+### Added
+
+- `kizen toolbar-templates list|get|create|update|delete`: build a toolbar
+  template from a spec of objects, plugin pages, links and categories. Plugin
+  pages are rebuilt from the installed plugin on every write, and `update
+  <template>` with no spec re-saves them after a plugin release; plugin
+  toolbar-item references are kept as references. Nothing applies a template
+  to users.
 
 ## [0.6.0] — 2026-11-11
 
@@ -2010,7 +2014,8 @@ who isn't its author.
 The tool's history before versioning is recorded in [ROADMAP.md](ROADMAP.md)
 under "Shipped before 0.2.0".
 
-[Unreleased]: https://github.com/kizen/kizen-admin-cli/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kizen/kizen-admin-cli/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kizen/kizen-admin-cli/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kizen/kizen-admin-cli/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kizen/kizen-admin-cli/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kizen/kizen-admin-cli/compare/v0.4.0...v0.5.0
