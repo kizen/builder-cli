@@ -788,7 +788,7 @@ def test_automations_where_used_json(automation_list):
         "name": "Assign the region",
         "id": AUTO_ID,
     }
-    assert data["counts"] == []
+    assert "counts" not in data  # piped JSON leaves out empty values
     assert [r["section"] for r in data["used_by"]] == ["automations", "messages"]
 
 
