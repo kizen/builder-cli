@@ -222,6 +222,11 @@ called out explicitly under **Changed** or **Removed**.
   `audio_transcription`), refuses any other value, and rewrites a `doc` step on
   any write to its automation (`automations diff` shows the change).
 
+- **`automations runs list --limit` returns more than 100 runs.** It used to
+  stop silently at 100. It now pages until it has `--limit` runs, and `-n 0`
+  returns every run. A negative `--limit` is now an error instead of returning
+  25 runs.
+
 - **Automations with a plugin step pinned to a preview can be edited.** The
   CLI used to refuse them. `automations update` now keeps the step's
   `preview_user_id` when the spec leaves it out, and a spec can set it or set
