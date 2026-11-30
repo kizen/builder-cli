@@ -32,6 +32,7 @@ from tests.conftest import (
     FAKE_BASE_URL,
     load_fixture,
     mock_automation_lookup,
+    plain,
     request_json,
 )
 
@@ -64,6 +65,7 @@ def live() -> Iterator[SimpleNamespace]:
         move = mock.post(f"{FAKE_BASE_URL}{FOLDERS_PATH}/move").respond(200)
         yield SimpleNamespace(
             raw=raw,
+            detail=detail,
             put=put,
             move=move,
             # The read every patch makes, then the PUT and its re-read. An
@@ -176,6 +178,93 @@ def test_steps_remove_yes_puts_once(live) -> None:
     assert [s["key"] for s in body["steps"]] == ["s00_code_step"]
 
 
+def test_steps_add_dry_run_names_the_keys_after_the_write(live, tmp_path) -> None:
+    spec = tmp_path / "step.json"
+    spec.write_text(json.dumps({"step_type": "stop_execution"}))
+
+    result = _invoke(
+        "steps", "add", API_NAME, "--root", "--dry-run", "--spec-file", str(spec)
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "step key after the write: s00_stop_execution\n" in result.stdout
+    assert (
+        "keys after the write: s00_stop_execution, s01_code_step, s02_code_step\n"
+        in result.stdout
+    )
+
+
+def test_steps_edit_names_the_key_without_listing_unshifted_keys(
+    live, tmp_path
+) -> None:
+    spec = tmp_path / "patch.json"
+    spec.write_text(json.dumps({"user_description": "Edited"}))
+
+    result = _invoke(
+        "steps",
+        "edit",
+        API_NAME,
+        "s01_code_step",
+        "--dry-run",
+        "--spec-file",
+        str(spec),
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "step key after the write: s01_code_step\n" in result.stdout
+    assert "keys after the write:" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("add", "--root"), ("edit", "s01_code_step")],
+    ids=["add", "edit"],
+)
+def test_steps_spec_with_a_get_json_stand_in_fails_the_dry_run(
+    live, tmp_path, args
+) -> None:
+    marker = (
+        f"<4,812 chars elided; kizen automations steps get {API_NAME} s01_code_step>"
+    )
+    spec = tmp_path / "step.json"
+    spec.write_text(
+        json.dumps(
+            {
+                "step_type": "code_step",
+                "action_code_step": {"script": marker, "inputs": [], "outputs": []},
+            }
+        )
+    )
+
+    result = _invoke(
+        "steps", args[0], API_NAME, *args[1:], "--dry-run", "--spec-file", str(spec)
+    )
+
+    assert result.exit_code == 1, result.output
+    assert "action_code_step.script: this is the stand-in" in plain(result.stderr)
+    assert f"`kizen automations steps get {API_NAME} s01_code_step`" in plain(
+        result.stderr
+    )
+    assert not live.put.called
+
+
+def test_steps_remove_lists_the_keys_the_reread_gives(live) -> None:
+    survivor = {**live.raw["steps"][1], "order": 0, "parent_step_id": None}
+    live.detail.mock(
+        side_effect=lambda request: httpx.Response(
+            200,
+            json={**live.raw, "revision": 3, "steps": [survivor]}
+            if live.put.called
+            else live.raw,
+        )
+    )
+
+    result = _invoke("steps", "remove", API_NAME, "s00_code_step", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "keys now: s00_code_step\n" in result.stdout
+
+
 def test_steps_remove_without_a_terminal_or_yes_exits_2(live) -> None:
     result = _invoke("steps", "remove", API_NAME, "s01_code_step")
 
@@ -210,6 +299,25 @@ def test_steps_edit_to_a_dangling_parent_exits_1(live, tmp_path) -> None:
 
     assert result.exit_code == 1, result.output
     assert not live.put.called
+
+
+def test_steps_edit_under_an_exit_loop_warns(tmp_path) -> None:
+    """Kizen saves a step hung under an exit_loop, but a run never reaches it."""
+    raw = load_fixture("automations/nested_loops.raw.json")
+    spec = tmp_path / "patch.json"
+    spec.write_text(json.dumps({"parent_key": "s09_exit_loop", "parent_yes_no": ""}))
+    with respx.mock(assert_all_mocked=True) as mock:
+        mock_automation_lookup(raw, mock)
+        result = _invoke(
+            "steps", "edit", raw["api_name"], "s07_update_variable", "--dry-run",
+            "--spec-file", str(spec),
+        )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    warning = (
+        "steps after exit_loop step 's09_exit_loop' never run: s07_update_variable"
+    )
+    assert warning in " ".join(result.stderr.split())
 
 
 def test_steps_add_drops_a_copied_id(live, tmp_path) -> None:

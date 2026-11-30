@@ -90,8 +90,8 @@ def list_automations(folder: str | None = None) -> list[dict[str, Any]]:
 def list_llm_models() -> list[dict[str, Any]]:
     """Flatten the automations metadata endpoint's LLM catalog into one row
     per (provider, model) — the live source for `call_llm`'s `model_name` +
-    `business_plugin_app_id` pairing (see automation.md "LLM & extraction
-    destinations").
+    `business_plugin_app_id` pairing (see `kizen automations step-types show
+    call_llm`).
     """
     config = load_env_config()
     with KizenClient(config) as client:
@@ -107,7 +107,12 @@ def get_automation(api_name: str) -> dict[str, Any]:
         if match is None:
             raise LookupError(f"no automation with api_name '{api_name}'")
         detail = auto_api.get_automation(client, match["id"])
+    return summarize_automation(detail, config.name)
 
+
+def summarize_automation(detail: dict[str, Any], env: str) -> dict[str, Any]:
+    """The raw GET as summary rows: no step keys, no configs, nothing
+    translated, so it reads any automation."""
     triggers = []
     for t in detail.get("triggers") or []:
         row = {
@@ -140,7 +145,7 @@ def get_automation(api_name: str) -> dict[str, Any]:
         )
 
     return {
-        "env": config.name,
+        "env": env,
         "id": detail.get("id"),
         "name": detail.get("name"),
         "api_name": detail.get("api_name"),
@@ -233,15 +238,34 @@ def _inactive_target_warnings(
     return {"warnings": warnings} if warnings else {}
 
 
+class UntranslatedAutomation(Exception):
+    """The automation was read but couldn't be translated; ``summary`` is
+    what `summarize_automation` makes of the raw GET."""
+
+    def __init__(self, reason: str, summary: dict[str, Any]) -> None:
+        super().__init__(reason)
+        self.summary = summary
+
+
 def show_automation(api_name: str) -> dict[str, Any]:
     """The automation as a translated wire payload — synthesized step keys
-    included — for tree rendering and as the source of step-edit handles."""
-    from kizen_builder.translate import live_to_payload
+    included — for tree rendering and as the source of step-edit handles.
+    Raises `UntranslatedAutomation`, carrying the summary, when the
+    translation fails."""
+    from kizen_builder.translate import exit_loop_dead_end_warnings, live_to_payload
 
     config = load_env_config()
     with KizenClient(config) as client:
         raw, listing = _fetch_with_listing(client, api_name)
-    payload = live_to_payload(raw)
+    try:
+        payload = live_to_payload(raw)
+    except Exception as e:  # any translator failure: the read still works
+        summary = summarize_automation(raw, config.name)
+        raise UntranslatedAutomation(str(e) or type(e).__name__, summary) from e
+    warnings = [
+        *_inactive_target_warnings(payload, listing).get("warnings", []),
+        *exit_loop_dead_end_warnings(payload["steps"]),
+    ]
     return {
         "env": config.name,
         "api_name": api_name,
@@ -251,7 +275,7 @@ def show_automation(api_name: str) -> dict[str, Any]:
         "name": raw.get("name"),
         "custom_object_name": (raw.get("custom_object") or {}).get("name"),
         "payload": payload,
-        **_inactive_target_warnings(payload, listing),
+        **({"warnings": warnings} if warnings else {}),
     }
 
 
@@ -266,11 +290,17 @@ def patch_steps(
     returns a report) → validate the graph → with ``execute``, PUT atomically
     (``last_revision`` guards against concurrent edits), re-GET, and report
     the before/after semantic diff as evidence of exactly what changed.
+    ``step_keys`` maps each step's key in the report to the key a read gives
+    it after the write: planned, then read from the re-GET once applied.
     """
     from kizen_builder.translate import (
+        exit_loop_dead_end_warnings,
         live_to_payload,
+        planned_step_keys,
+        resolve_exit_loop_targets,
         semantic_diff,
         validate_payload,
+        written_step_keys,
     )
 
     config = load_env_config()
@@ -278,7 +308,9 @@ def patch_steps(
         before = _fetch_raw(client, api_name)
         payload = live_to_payload(before)
         report = mutate(payload, before)
+        resolve_exit_loop_targets(payload["steps"])
         problems = validate_payload(payload)
+        warnings = exit_loop_dead_end_warnings(payload["steps"])
         result: dict[str, Any] = {
             "env": config.name,
             "api_name": api_name,
@@ -286,7 +318,9 @@ def patch_steps(
             "revision_before": before.get("revision"),
             "report": report,
             "validation_problems": problems,
+            **({"warnings": warnings} if warnings else {}),
             "payload": payload,
+            "step_keys": planned_step_keys(payload["steps"]),
             "executed": False,
         }
         if problems or not execute:
@@ -301,6 +335,7 @@ def patch_steps(
         _reconcile_notify_member_message_links(client, after)
         result["executed"] = True
         result["revision_after"] = after.get("revision")
+        result["step_keys"] = written_step_keys(payload["steps"], after)
         result["diff"] = [
             {"path": p, "before": a, "after": b}
             for p, a, b in semantic_diff(before, after)
@@ -412,6 +447,43 @@ def list_subfolders(identifier: str) -> list[dict[str, Any]]:
 
         match = _find_folder(identifier, auto_api.list_folders(client))
         return auto_api.list_subfolders(client, match["id"])
+
+
+def check_step_spec(
+    step: dict[str, Any],
+    payload: dict[str, Any],
+    target_object: str | None,
+    live_step: dict[str, Any] | None = None,
+) -> list[str]:
+    """Run ``automations create``'s per-step checks on a step for ``steps
+    add``/``edit``, against the variables the live automation declares and
+    its object's api_name. For an edit, ``live_step`` is the step being
+    edited: a wrong merge-field form the edit brings in is an error even
+    though the step has an id. Raises `SpecProblems` listing every error;
+    returns the warnings as lines for the report."""
+    from kizen_builder.tools.automation_check import (
+        block_rule_errors,
+        check_step,
+        declared_variables,
+        merge_fields_against_live,
+    )
+    from kizen_builder.tools.findings import SpecProblems
+
+    is_global = payload.get("type") == "global"
+    errors, warnings = check_step(
+        step,
+        declared_variables(payload["steps"]),
+        is_global=is_global,
+        target_object=target_object,
+    )
+    if live_step is not None:
+        errors, warnings = merge_fields_against_live(
+            errors, warnings, step, live_step, None if is_global else target_object
+        )
+    errors += block_rule_errors(step)
+    if errors:
+        raise SpecProblems(errors, warnings)
+    return [f.text() + (f" (see: {f.hint})" if f.hint else "") for f in warnings]
 
 
 def build_wire_step(
@@ -553,11 +625,13 @@ def normalize_step_patch(
     idempotent on wire shapes (enforced by
     `test_builders_rebuild_wire_blocks_unchanged`). A block key the builder
     doesn't read is refused, and an initialize_variable's `variable` must pass
-    `AutomationVariableConfig`. The patched block then gets the same checks
-    `automations create`/`update` and `steps add` apply
-    (`_resolve_llm_plugin_app`, `_built_block_problem`). A `stop_execution`
-    block keeps the live step's `action` and `notify` where it leaves them
-    out, and gets `stop_and_complete` when neither has an action.
+    `AutomationVariableConfig`. The patched block then gets the same HTML
+    sides and checks `automations create`/`update` and `steps add` apply
+    (`_render_text_html`, `_resolve_llm_plugin_app`, `_built_block_problem`).
+    A `stop_execution` block keeps the live step's `action` and `notify`
+    where it leaves them out, and gets `stop_and_complete` when neither has
+    an action. An initialize_variable keeps the live `is_return_variable`; a
+    patch that changes it is refused.
     """
     from pydantic import ValidationError
     from pydantic_core import InitErrorDetails
@@ -571,6 +645,7 @@ def normalize_step_patch(
         _block_field_for,
         _built_block_problem,
         _reject_unhonoured_keys,
+        _render_text_html,
         _resolve_goal_trigger_stages,
         _resolve_llm_plugin_app,
     )
@@ -584,7 +659,25 @@ def normalize_step_patch(
         # unsent_on_read key here is one the author set and the edit would drop.
         _reject_unhonoured_keys(builder, patch[cfg_key], f"step '{key}' {cfg_key}")
         variable = patch[cfg_key].get("variable")
+        keep_return_variable = False
         if step_type == "initialize_variable" and isinstance(variable, dict):
+            # API-only, but every read carries it since Kizen's 2026-11-23
+            # release, so `steps get` prints it. A PUT without it resets the
+            # variable to false, so the live value is kept, as `update` keeps it.
+            live_variable = (find_step(payload, key).get(cfg_key) or {}).get(
+                "variable"
+            ) or {}
+            keep_return_variable = live_variable.get("is_return_variable") is True
+            if (
+                variable.get("is_return_variable", keep_return_variable)
+                != keep_return_variable
+            ):
+                raise PlanError(
+                    f"step '{key}': is_return_variable is API-only and the CLI "
+                    "can't change it. Leave it out to keep the live value."
+                )
+            variable = {k: v for k, v in variable.items() if k != "is_return_variable"}
+            patch[cfg_key] = {**patch[cfg_key], "variable": variable}
             try:
                 AutomationVariableConfig.model_validate(variable)
             except ValidationError as e:
@@ -604,6 +697,7 @@ def normalize_step_patch(
         try:
             block = _resolve_goal_trigger_stages(step_type, patch[cfg_key], auto, ctx)
             built = builder(dict(block), auto, ctx)
+            _render_text_html(step_type, built, auto, ctx)
         except (PlanError, VariableReferenceError) as e:
             raise PlanError(f"step '{key}': {e}") from e
         if step_type == "stop_execution":
@@ -615,6 +709,8 @@ def normalize_step_patch(
             }
             built = {**kept, **built}
             built.setdefault("action", _STOP_EXECUTION_DEFAULT_ACTION)
+        if keep_return_variable:
+            built["variable"] = {**built["variable"], "is_return_variable": True}
         patch[cfg_key] = built
         _resolve_llm_plugin_app(step_type, key, patch[cfg_key], ctx)
         problem = _built_block_problem(step_type, key, patch[cfg_key], auto, ctx)
