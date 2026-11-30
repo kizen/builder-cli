@@ -8,12 +8,15 @@ from rich.table import Table
 from kizen_builder import output as out
 from kizen_builder.cli._mutations import _run_mutation
 from kizen_builder.cli._shared import (
+    FULL_OPTION,
     JSON_OPTION,
+    MUTATION_JSON_OPTION,
     OUTPUT_OPTION,
     app,
     cli_errors,
     console,
     err_console,
+    limit_option,
 )
 from kizen_builder.tools import permissions as perm_tools
 from kizen_builder.tools import team as team_tools
@@ -28,7 +31,7 @@ app.add_typer(team_app, name="team")
 @team_app.command("search")
 def team_search(
     name: str = typer.Argument(..., help="Name or email fragment to search for."),
-    limit: int = typer.Option(10, "--limit", "-n", help="Max results to return."),
+    limit: int = limit_option(10, "results"),
     output: str = OUTPUT_OPTION,
     json_out: bool = JSON_OPTION,
 ) -> None:
@@ -39,7 +42,7 @@ def team_search(
     """
     fmt = out.resolve_format(output, json_out)
     with cli_errors():
-        results = team_tools.search_team(name, limit=limit)
+        results = team_tools.search_team(name, limit=limit or None)
 
     def table() -> None:
         t = Table(title=f'Team members matching "{name}"')
@@ -136,9 +139,8 @@ def team_update(
     yes: bool = typer.Option(
         False, "--yes", "-y", help="Skip the y/N confirmation prompt."
     ),
-    json_out: bool = typer.Option(
-        False, "--json", help="Emit JSON (plan with --dry-run, results otherwise)."
-    ),
+    json_out: bool = MUTATION_JSON_OPTION,
+    full: bool = FULL_OPTION,
 ) -> None:
     """Change a team member's roles. --role replaces the whole set.
 
@@ -165,4 +167,5 @@ def team_update(
         dry_run=dry_run,
         yes=yes,
         json_out=json_out,
+        full=full,
     )

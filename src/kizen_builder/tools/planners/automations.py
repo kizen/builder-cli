@@ -47,8 +47,9 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from kizen_builder.api.client import KizenAPIError
 from kizen_builder.config import load_env_config
 from kizen_builder.filtering import VariableReferenceError
 from kizen_builder.models.spec import (
@@ -56,15 +57,20 @@ from kizen_builder.models.spec import (
     AutomationStepDef,
     AutomationTriggerDef,
 )
+from kizen_builder.models.spec.automations_actions_code import FIXED_DATA_TYPES
 from kizen_builder.models.spec.automations_triggers import (
     RETIRED_WEBHOOK_AUTH_KEYS,
     trigger_config_field,
 )
 from kizen_builder.tools import merge_fields
 from kizen_builder.tools.automations import get_automation, list_automations
+from kizen_builder.tools.findings import Finding, SpecProblems
 from kizen_builder.tools.objects import get_object
 from kizen_builder.tools.plans import Plan, PlanError, PlanOperation
 from kizen_builder.utils import is_uuid, match_option
+
+if TYPE_CHECKING:
+    from kizen_builder.tools.automation_check import CheckedSpec
 
 # ---------------------------------------------------------------------------
 # Live-context cache (fetched once per plan call)
@@ -177,6 +183,21 @@ class LiveContext:
         return self.object_data(api_name)["id"]
 
     def field_uuid(self, object_api_name: str, field_api_name: str) -> str:
+        try:
+            self.object_data(object_api_name)
+        except PlanError as e:
+            ref = f"{object_api_name}.{field_api_name}"
+            if object_api_name in merge_fields.RESERVED_NAMESPACES:
+                problem = (
+                    f"'{object_api_name}' is a merge-field namespace, not an object"
+                )
+            else:
+                problem = f"no object '{object_api_name}' in '{self.env}'"
+            raise PlanError(
+                f"field '{ref}': {problem}. A field reference names the object "
+                f"by its api_name, e.g. 'client_client.{field_api_name}' for "
+                "Contacts; kizen objects list shows them."
+            ) from e
         return self._field(object_api_name, field_api_name)["id"]
 
     def field_data(self, object_api_name: str, field_api_name: str) -> dict[str, Any]:
@@ -336,7 +357,9 @@ class LiveContext:
         if api_name not in self._objects_by_api:
             try:
                 self._objects_by_api[api_name] = get_object(api_name)
-            except LookupError as e:
+            except (LookupError, KizenAPIError) as e:
+                if isinstance(e, KizenAPIError) and e.status_code != 404:
+                    raise
                 raise PlanError(f"object '{api_name}' not found: {e}") from e
         return self._objects_by_api[api_name]
 
@@ -353,11 +376,8 @@ def plan_create_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
     references, and refuses if an automation with the same api_name is
     already present.
     """
-    auto = (
-        automation
-        if isinstance(automation, AutomationDef)
-        else AutomationDef.model_validate(automation)
-    )
+    checked = _checked(automation)
+    auto = checked.auto
     ctx = LiveContext()
     env = ctx.env
 
@@ -377,7 +397,7 @@ def plan_create_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
     if auto.active is None:
         auto = auto.model_copy(update={"active": False})
 
-    payload = _build_automation_payload(auto, ctx)
+    payload = _build_automation_payload(auto, ctx, checked.warnings)
     return Plan.build(
         env=env,
         summary=f"Create automation '{auto.api_name}'",
@@ -387,7 +407,7 @@ def plan_create_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
                 kind="automation",
                 key=auto.api_name,
                 preview={
-                    **_automation_preview(env, auto, payload, ctx),
+                    **_automation_preview(env, auto, payload, ctx, checked),
                     **_folder_preview(auto, ctx),
                 },
                 payload=payload,
@@ -398,11 +418,8 @@ def plan_create_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
 
 def plan_update_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
     """Plan an update to an existing automation."""
-    auto = (
-        automation
-        if isinstance(automation, AutomationDef)
-        else AutomationDef.model_validate(automation)
-    )
+    checked = _checked(automation)
+    auto = checked.auto
     ctx = LiveContext()
     env = ctx.env
 
@@ -420,6 +437,12 @@ def plan_update_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
     # payload must carry server-managed state, and the revision must be known
     # at plan time so the previewed payload is exactly what apply sends.
     current = get_automation(auto.api_name)["raw"]
+    if isinstance(automation, dict):
+        from kizen_builder.tools.automation_check import refuse_new_merge_fields
+
+        checked.warnings = refuse_new_merge_fields(
+            automation, current.get("steps") or [], checked.warnings
+        )
 
     # An omitted `active` preserves whatever the live automation already is,
     # rather than defaulting to False — the bug this item fixes. An explicit
@@ -428,8 +451,12 @@ def plan_update_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
     resolved_active = auto.active if auto.active is not None else live_active
     auto = auto.model_copy(update={"active": resolved_active})
 
-    payload, keeps_live = _update_payload(auto, ctx, current)
-    preview = _automation_preview(env, auto, payload, ctx, live_active=live_active)
+    payload, keeps_live, unkept = _update_payload(auto, ctx, current, checked.warnings)
+    preview = _automation_preview(
+        env, auto, payload, ctx, checked, live_active=live_active, current=current
+    )
+    if unkept:
+        preview["warnings"] = [*preview.get("warnings", []), *unkept]
     preview.update(_folder_preview(auto, ctx, current))
     preview["current_revision"] = current.get("revision")
     if keeps_live:
@@ -448,6 +475,14 @@ def plan_update_automation(automation: dict[str, Any] | AutomationDef) -> Plan:
             )
         ],
     )
+
+
+def _checked(automation: dict[str, Any] | AutomationDef) -> CheckedSpec:
+    """The spec parsed, after the offline checks: a malformed spec raises
+    `SpecProblems` with every problem, before any live call."""
+    from kizen_builder.tools.automation_check import check_automation
+
+    return check_automation(automation)
 
 
 def diff_automation(automation: dict[str, Any] | AutomationDef) -> dict[str, Any]:
@@ -472,11 +507,7 @@ def diff_automation(automation: dict[str, Any] | AutomationDef) -> dict[str, Any
     """
     from kizen_builder.translate import diff_wire_payloads, live_to_payload
 
-    auto = (
-        automation
-        if isinstance(automation, AutomationDef)
-        else AutomationDef.model_validate(automation)
-    )
+    auto = _checked(automation).auto
     ctx = LiveContext()
     env = ctx.env
 
@@ -497,15 +528,19 @@ def diff_automation(automation: dict[str, Any] | AutomationDef) -> dict[str, Any
     auto = auto.model_copy(update={"active": resolved_active})
 
     live_payload = live_to_payload(current)
+    _show_stored_data_types(live_payload, current)
     ctx.refuse_inactive_start_targets = False
-    spec_payload, _ = _update_payload(auto, ctx, current)
+    spec_payload, _, unkept = _update_payload(auto, ctx, current)
     # Neither side carries the live folder, so a spec that names one would
     # always show a change. Compare against the live folder instead.
     if current.get("folder"):
         live_payload["folder_id"] = current["folder"]["id"]
         spec_payload.setdefault("folder_id", live_payload["folder_id"])
 
-    warnings = inactive_start_targets(spec_payload["steps"], ctx.automations())
+    warnings = [
+        *unkept,
+        *inactive_start_targets(spec_payload["steps"], ctx.automations()),
+    ]
     return {
         "env": env,
         "api_name": auto.api_name,
@@ -516,11 +551,33 @@ def diff_automation(automation: dict[str, Any] | AutomationDef) -> dict[str, Any
     }
 
 
+def _show_stored_data_types(payload: dict[str, Any], raw: dict[str, Any]) -> None:
+    """`live_to_payload` sends the fixed data_type, as every write does, so
+    put back what is stored: a step saved with another value then diffs as
+    the rewrite the update makes."""
+    stored = {
+        s["id"]: s[_block_field_for(s["step_type"])]["data_type"]
+        for s in raw.get("steps") or []
+        if s["step_type"] in FIXED_DATA_TYPES
+        and (s.get(_block_field_for(s["step_type"])) or {}).get("data_type")
+    }
+    for step in payload["steps"]:
+        if step["id"] in stored:
+            step[_block_field_for(step["type"])]["data_type"] = stored[step["id"]]
+
+
 def _update_payload(
-    auto: AutomationDef, ctx: LiveContext, current: dict[str, Any]
-) -> tuple[dict[str, Any], list[str]]:
-    """The PUT body `update` sends and `diff` compares against live."""
-    payload = _merge_server_state(_build_automation_payload(auto, ctx), current)
+    auto: AutomationDef,
+    ctx: LiveContext,
+    current: dict[str, Any],
+    warnings: list[Finding] | None = None,
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """The PUT body `update` sends and `diff` compares against live, the
+    keys of the steps and triggers that keep live settings, and a warning
+    per goal trigger whose live settings couldn't be paired."""
+    payload = _merge_server_state(
+        _build_automation_payload(auto, ctx, warnings), current
+    )
     _keep_rule_descriptions(payload, current)
     # The model defaults this to False, which a PUT would write over a live
     # true (confirmed live 2026-10-30).
@@ -529,13 +586,13 @@ def _update_payload(
         and current.get("skip_non_working_days") is not None
     ):
         payload["skip_non_working_days"] = current["skip_non_working_days"]
-    payload, kept = _carry_omitted_step_keys(payload, auto, current)
+    payload, kept, unkept = _carry_omitted_step_keys(payload, auto, current)
     from kizen_builder.translate import exit_loop_problems, resolve_exit_loop_targets
 
     resolve_exit_loop_targets(payload["steps"])
     if problems := exit_loop_problems(payload["steps"], current.get("steps")):
         raise PlanError("invalid automation graph:\n  - " + "\n  - ".join(problems))
-    return payload, kept
+    return payload, kept, unkept
 
 
 # Keys a PUT resets to Kizen's default when they're left out or sent as the
@@ -616,6 +673,15 @@ _KEPT_BLOCK_KEYS: dict[str, tuple[_KeptBlockKeys, ...]] = {
     "update_variable": (_KeptBlockKeys(("value_resolution",)),),
     # Read as the loop's id; `resolve_exit_loop_targets` turns it into the key.
     "exit_loop": (_KeptBlockKeys(("step",), set_by=("loop_to_exit", "step")),),
+    # The planner always sends this one. Carried so its add_only default
+    # for a to-many field doesn't replace a live overwrite.
+    "create_related_entity": (_KeptBlockKeys(("context_entity_field_resolution",)),),
+    # A PUT that leaves them out resets them (confirmed live 2026-11-25).
+    "find_single_record": (
+        _KeptBlockKeys(("when_no_records_found",), default="error"),
+        _KeptBlockKeys(("when_multiple_records_found",), default="use_first"),
+        _KeptBlockKeys(("conflict_resolution",), default="overwrite"),
+    ),
 }
 
 
@@ -677,13 +743,164 @@ def _kept_block(
     return field, block, changed
 
 
+def _kept_trigger_settings(
+    spec: AutomationStepDef | AutomationTriggerDef,
+    built: dict[str, Any],
+    live: dict[str, Any],
+    unkept: list[str],
+) -> tuple[str | None, dict[str, Any], bool]:
+    """`_kept_block` for a field_updated trigger, and for each trigger of a
+    goal. Kizen gives a goal's triggers new ids on every PUT, so a goal
+    trigger the spec's id doesn't match pairs with the one unmatched live
+    trigger of its kind, when the kind is unique on both sides. Never by
+    position: an added or reordered trigger would take another's settings.
+    A trigger left unpaired that live settings would have reached gets a
+    line in ``unkept``."""
+    field = trigger_config_field("field_updated")
+    if isinstance(spec, AutomationTriggerDef):
+        if spec.trigger_type != "field_updated":
+            return None, {}, False
+        block = _keep_live_match_modes(
+            _to_dict(spec.trigger_field_updated),
+            built.get(field) or {},
+            live.get(field) or {},
+        )
+        return field, block, block != built.get(field)
+    if spec.step_type != "goal" or spec.step_goal is None:
+        return None, {}, False
+    goal = built.get("step_goal") or {}
+    pairs = list(zip(spec.step_goal.triggers, goal.get("triggers") or [], strict=True))
+    live_triggers = (live.get("step_goal") or {}).get("triggers") or []
+    by_id = {t["id"]: t for t in live_triggers if t.get("id")}
+    matched = {t_spec.get("id") for t_spec, _ in pairs} & set(by_id)
+    spec_kinds = Counter(
+        _goal_trigger_kind(t_built)
+        for t_spec, t_built in pairs
+        if t_spec.get("id") not in matched
+    )
+    live_by_kind: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for t in live_triggers:
+        if t.get("id") not in matched:
+            live_by_kind.setdefault(_goal_trigger_kind(t), []).append(t)
+    triggers = []
+    for t_spec, t_built in pairs:
+        t_live = by_id.get(t_spec.get("id"))
+        if t_live is None:
+            kind = _goal_trigger_kind(t_built)
+            candidates = live_by_kind.get(kind, [])
+            if spec_kinds[kind] == 1 and len(candidates) == 1:
+                t_live = candidates[0]
+            elif any(
+                _kept_goal_trigger(t_spec, t_built, c) != t_built for c in candidates
+            ):
+                unkept.append(
+                    f"step '{built['key']}' goal trigger '{t_built['key']}' "
+                    f"({t_built['type']}) matches no live trigger by id, and its "
+                    "kind isn't unique in the goal, so its live settings aren't "
+                    "kept. Give it the live trigger's current id (`automations "
+                    "show`), or set them in the spec."
+                )
+        if t_live is not None:
+            t_built = _kept_goal_trigger(t_spec, t_built, t_live)
+        triggers.append(t_built)
+    block = {**goal, "triggers": triggers}
+    return "step_goal", block, block != goal
+
+
+def _goal_trigger_kind(trigger: dict[str, Any]) -> tuple[Any, ...]:
+    """What pairs a goal trigger, built or live, when ids don't: its type,
+    and an activity_logged trigger's activity type."""
+    trigger_type = trigger.get("trigger_type") or trigger.get("type")
+    if trigger_type != "activity_logged":
+        return (trigger_type,)
+    block = trigger.get(trigger_config_field(trigger_type)) or {}
+    return (
+        trigger_type,
+        _unwrap_id(block.get("activity_type")) or block.get("activity_type_id"),
+    )
+
+
+def _kept_goal_trigger(
+    t_spec: dict[str, Any], t_built: dict[str, Any], t_live: dict[str, Any]
+) -> dict[str, Any]:
+    """A field_updated goal trigger keeps its live match modes, and an
+    activity_logged one the live `scheduled_activity_variable` its spec
+    block leaves out, which a PUT without it clears."""
+    field = trigger_config_field(t_built.get("type") or "")
+    if t_built.get("type") == "field_updated":
+        return {
+            **t_built,
+            field: _keep_live_match_modes(
+                t_spec.get(field) or {},
+                t_built.get(field) or {},
+                t_live.get(field) or {},
+            ),
+        }
+    if t_built.get("type") == "activity_logged":
+        variable = _unwrap_variable_name(
+            (t_live.get(field) or {}).get("scheduled_activity_variable")
+        )
+        if variable and "scheduled_activity_variable" not in (t_spec.get(field) or {}):
+            return {
+                **t_built,
+                field: {
+                    **(t_built.get(field) or {}),
+                    "scheduled_activity_variable": variable,
+                },
+            }
+    return t_built
+
+
+def _kept_return_variable(
+    spec: AutomationStepDef | AutomationTriggerDef,
+    built: dict[str, Any],
+    live: dict[str, Any],
+) -> tuple[str | None, dict[str, Any], bool]:
+    """`_kept_block` for an initialize_variable: a live `is_return_variable:
+    true` the built variable leaves out is kept. Variables are rebuilt on
+    every PUT, so a left-out one resets to false (confirmed live 2026-11-25).
+    The spec has no field for it: it's API-only."""
+    if (
+        not isinstance(spec, AutomationStepDef)
+        or spec.step_type != "initialize_variable"
+    ):
+        return None, {}, False
+    field = _block_field_for(spec.step_type)
+    block = built.get(field) or {}
+    variable = block.get("variable")
+    live_variable = (live.get(field) or {}).get("variable") or {}
+    if (
+        not isinstance(variable, dict)
+        or "is_return_variable" in variable
+        or live_variable.get("is_return_variable") is not True
+    ):
+        return None, {}, False
+    return field, {**block, "variable": {**variable, "is_return_variable": True}}, True
+
+
+def _keep_live_match_modes(
+    spec: dict[str, Any], built: dict[str, Any], live: dict[str, Any]
+) -> dict[str, Any]:
+    out = dict(built)
+    for side in ("from", "to"):
+        mode = f"{side}_match_mode"
+        if (
+            spec.get(f"{side}_value") is not None
+            and not spec.get(mode)
+            and live.get(f"{side}_value") is not None
+            and live.get(mode)
+        ):
+            out[mode] = live[mode]
+    return out
+
+
 def _carry_omitted_step_keys(
     payload: dict[str, Any], auto: AutomationDef, current: dict[str, Any]
-) -> tuple[dict[str, Any], list[str]]:
+) -> tuple[dict[str, Any], list[str], list[str]]:
     """Give each spec step and trigger whose `id` matches a live one the live
     value of every kept key, and kept block key, the spec leaves out. Returns
-    the payload and the keys of the steps and triggers whose payload that
-    changed.
+    the payload, the keys of the steps and triggers whose payload that
+    changed, and `_kept_trigger_settings`' unpaired goal triggers.
 
     Matched by id only: a step without one is new to the server, and pairing
     it by position could stamp one step's settings on another."""
@@ -691,6 +908,7 @@ def _carry_omitted_step_keys(
     live_triggers = {t["id"]: t for t in current.get("triggers") or [] if t.get("id")}
     spec_triggers = {t.id: t for t in auto.triggers if t.id}
     kept: list[str] = []
+    unkept: list[str] = []
 
     def carry(
         built: dict[str, Any],
@@ -710,6 +928,10 @@ def _carry_omitted_step_keys(
         if values.get("should_skip_execution") is not True:
             values.pop("continue_with_branch", None)
         field, block, block_kept = _kept_block(spec, built, live)
+        if field is None:
+            field, block, block_kept = _kept_trigger_settings(spec, built, live, unkept)
+        if field is None:
+            field, block, block_kept = _kept_return_variable(spec, built, live)
         if block_kept or any(built.get(k) != v for k, v in values.items()):
             kept.append(built["key"])
         out = {**built, **values}
@@ -732,7 +954,7 @@ def _carry_omitted_step_keys(
         carry(built, spec, live_steps.get(spec.id or ""), _KEPT_STEP_KEYS)
         for spec, built in zip(auto.steps, payload["steps"], strict=True)
     ]
-    return {**payload, "triggers": triggers, "steps": steps}, kept
+    return {**payload, "triggers": triggers, "steps": steps}, kept, unkept
 
 
 def _merge_server_state(
@@ -972,8 +1194,10 @@ def _automation_preview(
     auto: AutomationDef,
     payload: dict[str, Any],
     ctx: LiveContext,
+    checked: CheckedSpec,
     *,
     live_active: bool | None = None,
+    current: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the `--dry-run` preview cell for one automation.
 
@@ -984,6 +1208,9 @@ def _automation_preview(
     automation)`) instead of a bare bool, so a reviewer scanning
     `--dry-run` output sees a change, not a value. ``plan_create_automation``
     has no live state to compare against and omits ``live_active``.
+    ``current``, the live automation, tells a value kept live from one the
+    planner chose. ``step_keys`` maps each spec step key to the key a read
+    gives the step after the write.
     """
     active_display: Any = auto.active
     if live_active is not None and live_active != auto.active:
@@ -996,10 +1223,13 @@ def _automation_preview(
     from kizen_builder.translate import exit_loop_dead_end_warnings
 
     warnings = [
-        *_fan_out_warnings(auto),
+        *(_warning_line(f) for f in checked.warnings),
         *_unlaid_rule_warnings(auto, payload, ctx),
         *exit_loop_dead_end_warnings(payload["steps"]),
     ]
+    defaults = [*checked.defaults, *_planned_defaults(auto, payload, current)]
+    from kizen_builder.translate import planned_step_keys
+
     return {
         "env": env,
         "api_name": auto.api_name,
@@ -1009,8 +1239,92 @@ def _automation_preview(
         "active": active_display,
         "trigger_count": len(auto.triggers),
         "step_count": len(auto.steps),
+        **({"defaults": defaults} if defaults else {}),
         **({"warnings": warnings} if warnings else {}),
+        "step_keys": planned_step_keys(payload["steps"]),
     }
+
+
+def _planned_defaults(
+    auto: AutomationDef, payload: dict[str, Any], current: dict[str, Any] | None
+) -> list[str]:
+    """A `defaults` line for each match mode and context_entity_field
+    resolution the planner chose: the spec leaves it out, and the live
+    trigger or step doesn't supply it."""
+    live = current or {}
+    live_triggers = {t["id"]: t for t in live.get("triggers") or [] if t.get("id")}
+    live_steps = {s["id"]: s for s in live.get("steps") or [] if s.get("id")}
+    field = trigger_config_field("field_updated")
+    lines: list[str] = []
+    for t, built in zip(triggers_with_manual(auto), payload["triggers"], strict=True):
+        if t.trigger_type == "field_updated":
+            lines += _match_mode_defaults(
+                f"trigger '{built['key']}'",
+                _to_dict(t.trigger_field_updated),
+                built[field],
+                (live_triggers.get(t.id or "") or {}).get(field) or {},
+            )
+    for step, built in zip(auto.steps, payload["steps"], strict=True):
+        if step.step_type in ("create_related_entity", "goal"):
+            cfg = _block_field_for(step.step_type)
+            lines += step_planned_defaults(
+                step.key,
+                step.step_type,
+                _to_dict(getattr(step, cfg)),
+                built.get(cfg) or {},
+                (live_steps.get(step.id or "") or {}).get(cfg) or {},
+            )
+    return lines
+
+
+def step_planned_defaults(
+    key: str,
+    step_type: str,
+    spec: dict[str, Any],
+    built: dict[str, Any],
+    live: dict[str, Any] | None = None,
+) -> list[str]:
+    """`_planned_defaults` for one step's config block."""
+    live = live or {}
+    if step_type == "create_related_entity":
+        k = "context_entity_field_resolution"
+        if built.get("context_entity_field") and not spec.get(k) and not live.get(k):
+            many = "is" if built[k] == "add_only" else "isn't"
+            return [
+                f"step '{key}' {k}: '{built[k]}' (context_entity_field {many} to-many)"
+            ]
+        return []
+    if step_type != "goal":
+        return []
+    field = trigger_config_field("field_updated")
+    live_triggers = {t["id"]: t for t in live.get("triggers") or [] if t.get("id")}
+    lines: list[str] = []
+    nested = zip(spec.get("triggers") or [], built.get("triggers") or [], strict=True)
+    for t_spec, t_built in nested:
+        if t_built["type"] == "field_updated":
+            lines += _match_mode_defaults(
+                f"step '{key}' goal trigger '{t_built['key']}'",
+                t_spec.get(field) or {},
+                t_built[field],
+                (live_triggers.get(t_spec.get("id")) or {}).get(field) or {},
+            )
+    return lines
+
+
+def _match_mode_defaults(
+    where: str, spec: dict[str, Any], built: dict[str, Any], live: dict[str, Any]
+) -> list[str]:
+    lines = []
+    for side in ("from", "to"):
+        mode = f"{side}_match_mode"
+        kept = live.get(f"{side}_value") is not None and live.get(mode)
+        if built.get(mode) and not spec.get(mode) and not kept:
+            lines.append(f"{where} {mode}: '{built[mode]}' ({side}_value is set)")
+    return lines
+
+
+def _warning_line(f: Finding) -> str:
+    return f"{f.text()} (see: {f.hint})" if f.hint else f.text()
 
 
 def _folder_preview(
@@ -1079,7 +1393,7 @@ def _unlaid_rule_warnings(
     spec_steps = {s.key: s for s in auto.steps}
     warnings = []
     for step in payload.get("steps") or []:
-        if step["type"] not in ("condition", "search_records"):
+        if step["type"] not in ("condition", "search_records", "find_single_record"):
             continue
         cfg_field = _block_field_for(step["type"])
         fc = (step.get(cfg_field) or {}).get("filter_config")
@@ -1140,7 +1454,11 @@ def _rule_field(
 # ---------------------------------------------------------------------------
 
 
-def _build_automation_payload(auto: AutomationDef, ctx: LiveContext) -> dict[str, Any]:
+def _build_automation_payload(
+    auto: AutomationDef, ctx: LiveContext, warnings: list[Finding] | None = None
+) -> dict[str, Any]:
+    """The wire payload. Every graph problem `validate_payload` finds is
+    raised at once, with ``warnings`` riding along."""
     payload: dict[str, Any] = {
         "name": auto.name,
         "api_name": auto.api_name,
@@ -1160,42 +1478,54 @@ def _build_automation_payload(auto: AutomationDef, ctx: LiveContext) -> dict[str
     if auto.priority_rank is not None:
         payload["priority_rank"] = auto.priority_rank
 
-    triggers = list(auto.triggers)
-    if not any(t.trigger_type == "manual" for t in triggers):
-        from kizen_builder.models.spec import AutomationTriggerDef
-
-        manual = AutomationTriggerDef(trigger_type="manual", order=0)
-        triggers = [manual] + [
-            t.model_copy(update={"order": i + 1}) for i, t in enumerate(triggers)
-        ]
+    triggers = triggers_with_manual(auto)
     payload["triggers"] = [_build_trigger_payload(t, auto, ctx) for t in triggers]
-    _validate_trigger_orders(payload["triggers"])
-    payload["steps"] = [_build_step_payload(s, auto, ctx) for s in auto.steps]
+    added = len(triggers) - len(auto.triggers)
+    findings = [
+        f
+        for i, built in enumerate(payload["triggers"][added:])
+        if (
+            f := _date_field_finding(
+                built.get("trigger_on_or_around_date"),
+                auto,
+                ctx,
+                path=f"triggers[{i}].trigger_on_or_around_date",
+                fix="on_day with time and period",
+            )
+        )
+    ]
+    try:
+        payload["steps"] = _build_step_payloads(auto, ctx, warnings)
+    except SpecProblems as e:
+        raise SpecProblems(findings + e.errors, e.warnings) from e
+    except PlanError as e:
+        if findings:
+            raise SpecProblems([*findings, Finding(str(e))], warnings) from e
+        raise
 
     from kizen_builder.translate import resolve_exit_loop_targets, validate_payload
 
     resolve_exit_loop_targets(payload["steps"])
-    problems = validate_payload(payload)
-    if problems:
-        raise PlanError("invalid automation graph:\n  - " + "\n  - ".join(problems))
+    findings += [
+        Finding(p, path="triggers" if p.startswith("trigger") else "steps")
+        for p in dict.fromkeys(validate_payload(payload))
+    ]
+    if findings:
+        raise SpecProblems(findings, warnings)
     return payload
 
 
-def _validate_trigger_orders(triggers: list[dict[str, Any]]) -> None:
-    """Trigger orders must be exactly {0, ..., N-1} — the server rejects
-    anything else with `HTTP 400: triggers: Trigger orders must be
-    sequential from 0 to N-1`. A static, purely arithmetic rule, so
-    --dry-run can catch it here instead of requiring a live apply-and-fail.
-    Left-unset trigger orders all default to 0 (see `_build_trigger_payload`),
-    so two-or-more triggers with no explicit `order` in the spec collide.
-    """
-    orders = sorted(t["order"] for t in triggers)
-    if orders != list(range(len(triggers))):
-        seen = ", ".join(f"{t['type']}(order={t['order']})" for t in triggers)
-        raise PlanError(
-            f"trigger orders must be sequential from 0 to {len(triggers) - 1}, "
-            f"got: {seen} — set an explicit, unique `order` on each trigger"
-        )
+def triggers_with_manual(auto: AutomationDef) -> list[AutomationTriggerDef]:
+    """The spec's triggers as they are sent: every automation carries a
+    `manual` trigger, so one is put first when the spec has none, and the
+    others renumber after it."""
+    triggers = list(auto.triggers)
+    if any(t.trigger_type == "manual" for t in triggers):
+        return triggers
+    manual = AutomationTriggerDef(trigger_type="manual", order=0)
+    return [manual] + [
+        t.model_copy(update={"order": i + 1}) for i, t in enumerate(triggers)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1331,8 +1661,9 @@ def honours(
     real ``block.get(...)`` calls.
 
     ``unsent_on_read`` names keys a live read carries that must not be sent
-    back (derived linkage, read-side mirrors), so `translate` lets them
-    through rather than refusing the read.
+    back (derived linkage, read-side mirrors, and settings the CLI doesn't
+    model that Kizen keeps when a PUT leaves them out), so `translate` lets
+    them through rather than refusing the read.
     """
 
     def mark(builder: _Builder) -> _Builder:
@@ -1429,6 +1760,23 @@ def _qualify_trigger_field_ref(
     return {**block, "field_ref": ".".join(_split_field_ref(ref, auto))}
 
 
+def _resolve_trigger_option_labels(
+    trigger_type: str, block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    """A `field_updated` block with option names in `from_value`/`to_value`
+    resolved to option UUIDs, as `change_field_value` resolves them. An
+    unknown name lists the field's options. Other trigger types pass
+    through."""
+    if trigger_type != "field_updated":
+        return block
+    field = block.get("field_ref") or block.get("field_id") or block.get("field")
+    out = dict(block)
+    for k in ("from_value", "to_value"):
+        if out.get(k) is not None:
+            out[k] = _option_labels_to_ids(field, out[k], auto.target_object, auto, ctx)
+    return out
+
+
 # The server's default and the UI's text. A description in either form names
 # no user intent, only (possibly old) stages, so it is rewritten from the
 # stages being sent: a spec copied from a read would otherwise label a changed
@@ -1493,6 +1841,28 @@ def _goal_trigger_key(t: dict[str, Any], i: int) -> str:
     return t.get("key") or f"goal_trigger_{i}"
 
 
+def _reject_unhonoured_goal_trigger_keys(
+    step_type: str, block: dict[str, Any], where: str, *, live: bool = False
+) -> None:
+    """`_reject_unhonoured_keys` for each wait-until trigger of a goal block.
+    `_step_goal` forwards the goal's own keys, but builds its triggers with
+    the trigger builders, which drop what they don't read."""
+    if step_type != "goal":
+        return
+    for i, t in enumerate(block.get("triggers") or []):
+        trigger_type = t.get("trigger_type") or t.get("type")
+        builder = _TRIGGER_BUILDERS.get(trigger_type)
+        if builder is None:
+            continue
+        cfg_field = trigger_config_field(trigger_type)
+        _reject_unhonoured_keys(
+            builder,
+            dict(t.get(cfg_field) or {}),
+            f"{where} goal trigger '{_goal_trigger_key(t, i)}' {cfg_field}",
+            live=live,
+        )
+
+
 def _resolve_goal_trigger_stages(
     step_type: str, block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
 ) -> dict[str, Any]:
@@ -1548,7 +1918,19 @@ def _build_trigger_payload(
     spec_block = getattr(t, cfg_field, None)
     block_dict: dict[str, Any] = _to_dict(spec_block)
     _reject_unhonoured_keys(builder, block_dict, f"trigger '{p['key']}' {cfg_field}")
+    if block_dict.get("scheduled_activity_variable") is not None:
+        raise PlanError(
+            f"trigger '{p['key']}' {cfg_field}: scheduled_activity_variable "
+            "works only on an Activity Logged trigger inside a goal step "
+            "(step_goal.triggers); Kizen refuses it on an automation's trigger."
+        )
     block_dict = _qualify_trigger_field_ref(t.trigger_type, block_dict, auto)
+    try:
+        block_dict = _resolve_trigger_option_labels(
+            t.trigger_type, block_dict, auto, ctx
+        )
+    except PlanError as e:
+        raise PlanError(f"trigger '{p['key']}': {e}") from e
     block_dict, description = _resolve_trigger_stages(
         t.trigger_type, p["key"], block_dict, p.get("description"), auto, ctx
     )
@@ -1576,7 +1958,7 @@ def _trigger_new_entity_created(
     return {"action": block.get("action", "create_only")}
 
 
-@honours("activity_type", "activity_type_id")
+@honours("activity_type", "activity_type_id", "scheduled_activity_variable")
 def _trigger_activity_logged(block: dict[str, Any], ctx: LiveContext) -> dict[str, Any]:
     activity_id = _resolve_activity_type(
         block.get("activity_type") or block.get("activity_type_id"), ctx
@@ -1584,6 +1966,12 @@ def _trigger_activity_logged(block: dict[str, Any], ctx: LiveContext) -> dict[st
     out: dict[str, Any] = {}
     if activity_id:
         out["activity_type_id"] = activity_id
+    # Goals only (`_build_trigger_payload` refuses it on an automation's own
+    # trigger), and by name: the variable's id is a 400 (confirmed live
+    # 2026-11-25).
+    variable = _unwrap_variable_name(block.get("scheduled_activity_variable"))
+    if variable:
+        out["scheduled_activity_variable"] = variable
     return out
 
 
@@ -1613,26 +2001,21 @@ def _trigger_on_or_around_date(
 
 @honours_all
 def _trigger_webhook(block: dict[str, Any], ctx: LiveContext) -> dict[str, Any]:
-    def resolve_label(namespace: str, field_path: str) -> str | None:
-        if namespace == "integration_secret":
-            return ctx.integration_secret_description(field_path)
-        return None
-
     # Drop server-assigned id; pass through the rest as-is.
-    return _webhook_auth(_strip(block, drop={"id"}), resolve_label)
+    return _webhook_auth(_strip(block, drop={"id"}), ctx)
 
 
 _WEBHOOK_AUTH_KEYS = ("auth_type", "headers", "secret")
 
 
-def _webhook_auth(
-    block: dict[str, Any], resolve_label: merge_fields.ResolveLabel
-) -> dict[str, Any]:
+def _webhook_auth(block: dict[str, Any], ctx: LiveContext | None) -> dict[str, Any]:
     """Reduce a webhook block's auth to the shape the UI writes (confirmed
     live 2026-10-27). Reads carry `headers: []`, `secret: null`, an expanded
     `secret` and, on older captures, the retired `auth_header_*` keys. A
-    header without an `html_value` key gets the UI's rich-text mirror, whose
-    merge-field label for a secret is the secret's description."""
+    header's `html_value` is the UI's rich-text mirror, whose merge-field
+    label for a secret is the secret's description. With live lookups it
+    follows `value` as a step text's HTML does (`_text_html`); `translate`
+    (no lookups) and a carried live auth keep a present one as is."""
     out = {k: v for k, v in block.items() if k not in RETIRED_WEBHOOK_AUTH_KEYS}
     if out.get("secret") is None:
         out.pop("secret", None)
@@ -1643,16 +2026,26 @@ def _webhook_auth(
     else:
         out["headers"] = [
             h
-            if "html_value" in h
-            else {
-                **h,
-                "html_value": "<p>"
-                + merge_fields.render(h["value"], resolve_label=resolve_label)
-                + "</p>",
-            }
+            if "html_value" in h and not isinstance(ctx, LiveContext)
+            else {**h, "html_value": _webhook_header_html(h, ctx)}
             for h in out["headers"]
         ]
     return out
+
+
+def _webhook_header_html(header: dict[str, Any], ctx: Any) -> Any:
+    try:
+        return _text_html(header["value"], header.get("html_value"), ctx)
+    except PlanError:
+        # Before 2026-11-25 a header looked up only its secret's label, so
+        # another namespace that isn't an object, or translate's no-lookup
+        # context, still gets the fallback label rather than failing.
+        def secret_label(namespace: str, field_path: str) -> str | None:
+            if namespace == "integration_secret":
+                return ctx.integration_secret_description(field_path)
+            return None
+
+        return merge_fields.render_html(header["value"], resolve_label=secret_label)
 
 
 def _carry_webhook_auth(
@@ -1674,7 +2067,7 @@ def _carry_webhook_auth(
         if match is None:
             out.append(t)
             continue
-        auth = _webhook_auth(match, lambda _ns, _path: None)
+        auth = _webhook_auth(match, None)
         carried = {k: auth[k] for k in _WEBHOOK_AUTH_KEYS if k in auth}
         out.append({**t, "trigger_webhook": {**block, **carried}})
     return out
@@ -1700,6 +2093,15 @@ def _trigger_field_updated(block: dict[str, Any], ctx: LiveContext) -> dict[str,
         v = out.get(k)
         if isinstance(v, dict) and v.get("id"):
             out[k] = v["id"]
+    # Kizen stores any_including_blank for a mode left out, so a value
+    # without one fired on every change (confirmed live 2026-11-16). A date
+    # range gets date_between, as the UI stores it; Kizen also accepts
+    # specific_value for one (probed 2026-11-17).
+    for side in ("from", "to"):
+        value = out.get(f"{side}_value")
+        if value is not None and not out.get(f"{side}_match_mode"):
+            is_range = isinstance(value, dict) and value.get("type") == "date_range"
+            out[f"{side}_match_mode"] = "date_between" if is_range else "specific_value"
     return out
 
 
@@ -1841,18 +2243,20 @@ class KnownChoices:
 
 
 _SCHEMA_2026_10_30 = "GET /api/docs/schema, 2026-10-30"
+_SCHEMA_2026_11_25 = "GET /api/docs/schema, 2026-11-25"
 
 # `KNOWN_ENUM_CHOICES` (steps, next to `_STEP_BUILDERS` below) and
 # `KNOWN_ENUM_CHOICES_TRIGGERS` (triggers, here) are keyed by
 # `(step_or_trigger_type, dotted_field_path)`, never by bare field name —
-# `docs/specs/automation.md` documents at least three different enums all
-# named `type`, so a flat `field_name → choices` table would mismatch the
-# moment it touched an ambiguous name.
+# automation steps use at least three different enums all named `type`
+# (`assign_team_member`, `assigned_to`, the notify steps' `team_member`),
+# so a flat `field_name → choices` table would mismatch the moment it
+# touched an ambiguous name.
 #
 # Not exhaustive. Add an entry the moment a value is confirmed elsewhere in
 # this repo (a fixture, a docstring, a drift finding, or a captured live
-# session). The registry is the error-path source. `automation.md` may show
-# the values a user needs to write a first spec.
+# session). The registry is the error-path source. `kizen automations
+# step-types show` prints the values a user needs to write a first spec.
 KNOWN_ENUM_CHOICES_TRIGGERS: dict[str, dict[str, KnownChoices]] = {
     "email_received": {
         "receiving_inbox": KnownChoices(
@@ -1898,6 +2302,7 @@ _ACTION_STEP_TYPES = {
     "delete_scheduled_activity",
     "archive_record",
     "file_content_extraction",
+    "find_single_record",
     "go_to_automation_step",
     "http_request",
     "initialize_variable",
@@ -1936,12 +2341,52 @@ def _block_field_for(step_type: str) -> str:
     return f"action_{step_type}"
 
 
+NO_MOVE_STAGE_STEP = (
+    "Kizen's automation builder has no move-stage step. Move the record with a "
+    "change_field_value step on the stage field: "
+    '{"step_type": "change_field_value", "action_change_field_value": '
+    '{"field_ref": "stage", "specific_field_value": "<stage name>"}}'
+)
+
 # Kizen saves a stop without an action, but a run that reaches it never
 # finishes (confirmed live 2026-10-30), so the spec path never sends one.
 _STOP_EXECUTION_DEFAULT_ACTION = "stop_and_complete"
 
 # The builder's Append or Replace default for a new array update (2026-11-10).
 _ARRAY_UPDATE_DEFAULT_RESOLUTION = "add_only"
+
+
+def _build_step_payloads(
+    auto: AutomationDef, ctx: LiveContext, warnings: list[Finding] | None
+) -> list[dict[str, Any]]:
+    """Every step's payload. When steps can't be built, one error carries
+    them all, so one dry run reports every step; a lone failure raises as
+    it is."""
+    built: list[dict[str, Any]] = []
+    failed: list[tuple[int, AutomationStepDef, PlanError]] = []
+    for i, step in enumerate(auto.steps):
+        try:
+            built.append(_build_step_payload(step, auto, ctx))
+        except PlanError as e:
+            failed.append((i, step, e))
+    if not failed:
+        return built
+    if len(failed) == 1 and not isinstance(failed[0][2], SpecProblems):
+        raise failed[0][2]
+    errors: list[Finding] = []
+    warnings = list(warnings or [])
+    for i, step, problem in failed:
+        if isinstance(problem, SpecProblems):
+            errors.extend(problem.errors)
+            warnings.extend(problem.warnings)
+            continue
+        prefix = f"step '{step.key}': "
+        message = str(problem)
+        if message.startswith(prefix):
+            errors.append(Finding(message[len(prefix) :], step=step.key, index=i))
+        else:
+            errors.append(Finding(message))
+    raise SpecProblems(errors, warnings)
 
 
 def _build_step_payload(
@@ -1982,12 +2427,7 @@ def _build_step_payload(
     if step.step_type in _CONFIGLESS_STEP_TYPES:
         return p
     if step.step_type == "update_pipeline_status":
-        raise PlanError(
-            f"step '{step.key}': Kizen's automation builder has no move-stage "
-            "step. Move the record with a change_field_value step on the stage "
-            'field: {"step_type": "change_field_value", "action_change_field_value": '
-            '{"field_ref": "stage", "specific_field_value": "<stage name>"}}'
-        )
+        raise PlanError(f"step '{step.key}': {NO_MOVE_STAGE_STEP}")
     builder = _STEP_BUILDERS.get(step.step_type)
     if builder is None:
         raise PlanError(
@@ -1999,9 +2439,13 @@ def _build_step_payload(
     spec_block = getattr(step, cfg_field, None)
     block_dict: dict[str, Any] = _to_dict(spec_block)
     _reject_unhonoured_keys(builder, block_dict, f"step '{step.key}' {cfg_field}")
+    _reject_unhonoured_goal_trigger_keys(
+        step.step_type, block_dict, f"step '{step.key}'"
+    )
     try:
         block_dict = _resolve_goal_trigger_stages(step.step_type, block_dict, auto, ctx)
         wire_block = builder(block_dict, auto, ctx)
+        _render_text_html(step.step_type, wire_block, auto, ctx)
     except (PlanError, VariableReferenceError) as e:
         raise PlanError(f"step '{step.key}': {e}") from e
     if step.step_type == "stop_execution":
@@ -2045,14 +2489,17 @@ def _to_dict(block: Any) -> dict[str, Any]:
 def _normalize_llm_decision(ld: Any) -> Any:
     """llm_decision conditions read business_plugin_app expanded (including
     obfuscated secret values — never echo back); write takes
-    business_plugin_app_id."""
+    business_plugin_app_id. The fallback pair is never sent: it's API-only,
+    its app reads expanded the same way, and a PUT that leaves it out keeps
+    it (confirmed live 2026-11-25)."""
     if not isinstance(ld, dict):
         return ld
-    out = {
-        k: v
-        for k, v in _strip(ld).items()
-        if k != "business_plugin_app" and v is not None
-    }
+    unsent = (
+        "business_plugin_app",
+        "fallback_model_name",
+        "fallback_business_plugin_app",
+    )
+    out = {k: v for k, v in _strip(ld).items() if k not in unsent and v is not None}
     bpa_id = ld.get("business_plugin_app_id") or _unwrap_id(
         ld.get("business_plugin_app")
     )
@@ -2193,6 +2640,47 @@ def _scalar_value_resolution_problem(
     )
 
 
+def _find_single_record_problem(
+    key: str, block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> str | None:
+    """Why a built ``action_find_single_record`` would be refused, or None:
+    a filter type without what it filters by, which Kizen takes for
+    custom_filter, and a destination Kizen refuses with a less useful
+    message (confirmed live 2026-11-25)."""
+    where = f"find_single_record step '{key}'"
+    filter_type = block.get("filter_type")
+    if filter_type == "custom_filter" and not block.get("filter_config"):
+        return (
+            f"{where}: filter_type custom_filter needs filter_config; use "
+            "all_records to search every record"
+        )
+    if filter_type in ("in_group", "not_in_group") and not block.get("filter_groups"):
+        return f"{where}: filter_type {filter_type} needs filter_groups"
+    destination = block.get("destination") or {}
+    kind = destination.get("type")
+    if auto.type == "global" and kind not in (
+        "automation_variable",
+        "automation_entity_variable_field",
+    ):
+        return (
+            f"{where}: a global automation can write the found record only to "
+            "a variable or a record variable's field"
+        )
+    if kind == "automation_variable":
+        name = str(destination.get("variable") or "")
+        searched = block["custom_object"]["id"]
+        subtype = _declared_variables(auto.steps).get(name, {}).get("data_subtype")
+        if isinstance(subtype, str) and not is_uuid(subtype):
+            subtype = ctx.object_uuid(subtype)
+        if subtype != searched:
+            obj = ctx.object_data(searched).get("api_name") or searched
+            return (
+                f"{where}: destination variable '{name}' must be an entity "
+                f"variable of {obj}"
+            )
+    return None
+
+
 def _built_block_problem(
     step_type: str,
     key: str,
@@ -2204,19 +2692,53 @@ def _built_block_problem(
     accept anyway, or reject only at apply with a less useful message. The
     checks `automations create`/`update`, `steps add` and `steps edit`
     share; live reads skip them so existing automations still translate.
+    A check that can name the path in the step raises `SpecProblems` instead.
     """
     if step_type == "condition":
         return _condition_rules_problem(key, block)
     if step_type == "goal":
+        findings = [
+            f
+            for i, t in enumerate(block["triggers"])
+            if (
+                f := _date_field_finding(
+                    t.get("trigger_on_or_around_date"),
+                    auto,
+                    ctx,
+                    path=f"step_goal.triggers[{i}].trigger_on_or_around_date",
+                    fix="on_day with time and period",
+                    step=key,
+                )
+            )
+        ]
+        if findings:
+            raise SpecProblems(findings)
         return _inbox_selection_problem(block["triggers"])
     if step_type == "update_variable":
         return _scalar_value_resolution_problem(key, block, auto)
+    if step_type == "find_single_record":
+        return _find_single_record_problem(key, block, auto, ctx)
     if step_type == "assign_team_member":
         return _assign_team_member_problem(key, block, auto, ctx)
     if step_type == "call_llm":
         return _llm_tools_pairing_problem(key, block)
     if step_type == "create_related_entity":
         return _contact_creation_problem(key, block, ctx)
+    if step_type in ("code_step", "plugin_code_step"):
+        findings = _to_many_related_field_findings(step_type, key, block, auto, ctx)
+        if findings:
+            raise SpecProblems(findings)
+    if step_type == "schedule_activity":
+        finding = _date_field_finding(
+            (block.get("schedule") or {}).get("on_or_around_date"),
+            auto,
+            ctx,
+            path="action_schedule_activity.schedule.on_or_around_date",
+            step=key,
+            fix="on_day with time",
+        )
+        if finding:
+            raise SpecProblems([finding])
     if step_type == "start_automation" and ctx.refuse_inactive_start_targets:
         problems = inactive_start_targets(
             [{"key": key, "type": step_type, "action_start_automation": block}],
@@ -2265,7 +2787,7 @@ def _contact_creation_problem(
         f"step '{key}': Kizen can't create a Contact from create_related_entity "
         '("contact creation not supported"). Create it in a code_step with POST '
         '/records/client_client/add — see "Find or create a Contact by email" in '
-        "kizen docs show automation."
+        "kizen docs show automation-patterns."
     )
 
 
@@ -2331,15 +2853,15 @@ def _render_filter_config(
     values rejected). Raw is the only form for clause types the DSL doesn't
     cover (e.g. a variable compared to a static value).
 
-    ``variables`` (condition and search_records steps) are the automation's
+    ``variables`` (condition and search steps) are the automation's
     declared variables, which a spec condition's ``"variable"`` may name.
 
     A compiled spec writes the Kizen editor's ``view_model`` on each rule
     whose layout has been captured; see ``filtering._EDITOR_RULES``.
 
     ``object_api_name`` is the condition/search step's own target object —
-    the automation's ``target_object`` for a condition step, but a
-    search_records step's own ``custom_object`` (which may differ, e.g. on a
+    the automation's ``target_object`` for a condition step, but a search
+    step's own ``custom_object`` (which may differ, e.g. on a
     global automation with no target_object of its own).
     """
     from kizen_builder import filtering
@@ -2411,6 +2933,10 @@ def _step_goal(
         nested = _qualify_trigger_field_ref(
             trigger_type, dict(t.get(cfg_field) or {}), auto
         )
+        try:
+            nested = _resolve_trigger_option_labels(trigger_type, nested, auto, ctx)
+        except PlanError as e:
+            raise PlanError(f"goal trigger '{p['key']}': {e}") from e
         builder = _TRIGGER_BUILDERS.get(trigger_type)
         p[cfg_field] = builder(nested, ctx) if builder else _strip(nested)
         triggers.append(p)
@@ -2552,9 +3078,19 @@ _ASSIGN_TEAM_MEMBER_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 _SINGLE_VALUE_CARDINALITIES = ("many_to_one", "one_to_one")
+
+
+def _is_single_value_relationship(field: dict[str, Any]) -> bool:
+    """Whether a live field record is a relationship to at most one record
+    (many_to_one or one_to_one). False for a to-many relationship, and for
+    a field that isn't a relationship."""
+    cardinality = (field.get("relation") or {}).get("cardinality")
+    return cardinality in _SINGLE_VALUE_CARDINALITIES
+
+
 _KEYS_ARE_NOT_A_RUN = (
     "A complete selector only means the keys are there, not that a run "
-    "assigns anyone (see `kizen docs show automation`, assign_team_member)."
+    "assigns anyone (see `kizen automations step-types show assign_team_member`)."
 )
 
 
@@ -2591,8 +3127,8 @@ def _assign_team_member_problem(
             f"a field on '{auto.target_object}'. It must be the hop from this "
             "object; field_id names the selector on the far object."
         )
-    cardinality = (hop.get("relation") or {}).get("cardinality")
-    if cardinality not in _SINGLE_VALUE_CARDINALITIES:
+    if not _is_single_value_relationship(hop):
+        cardinality = (hop.get("relation") or {}).get("cardinality")
         return (
             f"assign_team_member step '{key}': related_field_id is "
             f"'{hop.get('api_name')}' on '{auto.target_object}', which isn't a "
@@ -3073,10 +3609,18 @@ def _step_modify_related_entities(
     "automations_to_start",
     "existing_record_found_action",
     "archived_record_found_action",
+    # API-only, and a PUT that leaves them out keeps them (confirmed live
+    # 2026-11-25).
+    unsent_on_read=(
+        "new_entity_fields",
+        "new_entity_owner_resolution",
+        "new_entity_stage_resolution",
+    ),
 )
 def _step_create_related_entity(
     block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
 ) -> dict[str, Any]:
+    context_field = _resolve_field(block.get("context_entity_field"), auto, ctx)
     out: dict[str, Any] = {
         "new_entity_name": block.get("new_entity_name"),
         "new_entity_name_html": block.get("new_entity_name_html"),
@@ -3090,9 +3634,7 @@ def _step_create_related_entity(
         "new_entity_owner_employees": [
             _unwrap_id(e) for e in (block.get("new_entity_owner_employees") or []) if e
         ],
-        "context_entity_field": _resolve_field(
-            block.get("context_entity_field"), auto, ctx
-        ),
+        "context_entity_field": context_field,
         "target_custom_object": _resolve_object(
             block.get("target_custom_object") or block.get("target_object"), ctx
         ),
@@ -3100,9 +3642,8 @@ def _step_create_related_entity(
         "variable_field_resolution": block.get(
             "variable_field_resolution", "overwrite"
         ),
-        "context_entity_field_resolution": block.get(
-            "context_entity_field_resolution", "overwrite"
-        ),
+        "context_entity_field_resolution": block.get("context_entity_field_resolution")
+        or _context_field_resolution(context_field, auto, ctx),
         "automations_to_start": [
             _unwrap_id(a) for a in (block.get("automations_to_start") or []) if a
         ],
@@ -3114,6 +3655,20 @@ def _step_create_related_entity(
         ),
     }
     return {k: v for k, v in out.items() if v is not None}
+
+
+def _context_field_resolution(
+    field_id: str | None, auto: AutomationDef, ctx: LiveContext
+) -> str:
+    """``add_only`` for a to-many context_entity_field, where ``overwrite``
+    unlinks every record already related; ``overwrite`` otherwise."""
+    if not field_id or not auto.target_object:
+        return "overwrite"
+    fields = ctx.object_data(auto.target_object)["fields"]
+    field = next((f for f in fields if f.get("id") == field_id), None)
+    if field and field.get("relation") and not _is_single_value_relationship(field):
+        return "add_only"
+    return "overwrite"
 
 
 @honours(
@@ -3142,19 +3697,29 @@ def _step_search_records(
     filter_config/filter_groups resolve against it directly rather than
     against auto.target_object, unlike a condition step.
     """
-    object_ref = block.get("custom_object")
-    object_api = _api_name_of(object_ref)
-    object_id = _resolve_object(object_ref, ctx)
-    if not object_id:
-        raise PlanError("search_records step requires a resolvable 'custom_object'")
     var_name = _unwrap_variable_name(block.get("destination_variable"))
-    out: dict[str, Any] = {
-        "custom_object": {"id": object_id},
-        "filter_type": block.get("filter_type"),
+    return {
+        **_searched_records(block, auto, ctx, "search_records"),
         "destination_variable": {"name": var_name} if var_name else None,
         "destination_variable_resolution": block.get(
             "destination_variable_resolution", "overwrite"
         ),
+    }
+
+
+def _searched_records(
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext, step_type: str
+) -> dict[str, Any]:
+    """The object, filter type, filter and filter groups of a search step
+    (`search_records`, `find_single_record`), in write dialect."""
+    object_ref = block.get("custom_object")
+    object_api = _api_name_of(object_ref)
+    object_id = _resolve_object(object_ref, ctx)
+    if not object_id:
+        raise PlanError(f"{step_type} step requires a resolvable 'custom_object'")
+    out: dict[str, Any] = {
+        "custom_object": {"id": object_id},
+        "filter_type": block.get("filter_type"),
     }
     fc = block.get("filter_config")
     if fc is not None:
@@ -3184,6 +3749,78 @@ def _step_search_records(
         if gid:
             groups.append({"id": gid})
     out["filter_groups"] = groups
+    return out
+
+
+@honours(
+    "custom_object",
+    "filter_type",
+    "filter_config",
+    "filter_groups",
+    "sort_field",
+    "sort_direction",
+    "when_no_records_found",
+    "when_multiple_records_found",
+    "destination",
+    "conflict_resolution",
+)
+def _step_find_single_record(
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    """Searches `custom_object` as `search_records` does and writes one
+    record to `destination`. `sort_field` goes as a bare UUID (a `{"id"}`
+    dict 400s), the destination in value-source dialect (confirmed live
+    2026-11-25)."""
+    out = _searched_records(block, auto, ctx, "find_single_record")
+    out["sort_field"] = _sort_field(block, ctx)
+    out["sort_direction"] = block.get("sort_direction")
+    for key in (
+        "when_no_records_found",
+        "when_multiple_records_found",
+        "conflict_resolution",
+    ):
+        if block.get(key) is not None:
+            out[key] = block[key]
+    destination = block.get("destination")
+    out["destination"] = (
+        _value_source(destination, auto, ctx) if destination else destination
+    )
+    return out
+
+
+def _sort_field(block: dict[str, Any], ctx: LiveContext) -> Any:
+    """A find_single_record `sort_field` as a bare UUID: from a read's
+    expanded field, a UUID, 'object.field', or an api_name on the searched
+    object."""
+    ref = block.get("sort_field")
+    if isinstance(ref, dict):
+        return ref.get("id")
+    if not isinstance(ref, str) or is_uuid(ref):
+        return ref
+    if "." in ref:
+        return ctx.field_uuid(*ref.split(".", 1))
+    object_api = _api_name_of(block.get("custom_object"))
+    if not object_api:
+        raise PlanError(
+            f"sort_field '{ref}' needs custom_object as an api_name; or give "
+            "it as 'object.field' or a UUID"
+        )
+    return ctx.field_uuid(object_api, ref)
+
+
+def _value_source(
+    source: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    """One value source (an extraction step's `input_value_source`, a
+    find_single_record `destination`) in write dialect: bare UUIDs, the
+    variable by name, and `field`/`relationship_field` given as
+    'object.field' resolved."""
+    (out,) = _normalize_variable_sources([source], auto, ctx)
+    for key in ("field", "relationship_field"):
+        ref = out.get(key)
+        if isinstance(ref, str) and "." in ref:
+            obj_api, fld_api = ref.split(".", 1)
+            out[key] = ctx.field_uuid(obj_api, fld_api)
     return out
 
 
@@ -3226,20 +3863,28 @@ def _api_name_of(value: Any) -> str | None:
     return None
 
 
-def _normalize_variable_sources(sources: list[Any]) -> list[dict[str, Any]]:
+def _normalize_variable_sources(
+    sources: list[Any], auto: AutomationDef, ctx: LiveContext
+) -> list[dict[str, Any]]:
     """Normalize variable source items to wire form.
 
     Read shape includes every possible key with null for the unused ones
     (``value_category``, ``field``, ``relationship_field``, ``variable``) —
     the API rejects those nulls on write ("This field may not be null").
     Reference objects come back expanded; writes take bare UUIDs, and a
-    ``variable`` reference takes the plain name string.
+    ``variable`` reference takes the plain name string. The wire takes the
+    field only as ``field``: a ``field_ref`` or ``field_id`` beside it is a
+    400, "field is required" (confirmed live 2026-11-17).
     """
     out: list[dict[str, Any]] = []
     for src in _strip(sources or []):
         if not isinstance(src, dict):
             out.append(src)
             continue
+        src = _with_field_id(src, auto, ctx)
+        field_id = src.pop("field_id", None)
+        if field_id and not src.get("field"):
+            src["field"] = field_id
         item: dict[str, Any] = {}
         for k, v in src.items():
             if v is None:
@@ -3277,24 +3922,31 @@ def _variable_step_extras(block: dict[str, Any]) -> dict[str, Any]:
 
 @honours_all
 def _step_initialize_variable(
-    block: dict[str, Any], _auto: AutomationDef, _ctx: LiveContext
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
 ) -> dict[str, Any]:
     # The server accepts it here and silently drops it (confirmed live 2026-10-14).
     if block.get("value_resolution") is not None:
         raise PlanError(
             "initialize_variable doesn't take value_resolution — only update_variable does."
         )
+    variable = _normalize_variable(block.get("variable"))
+    # An entity variable's data_subtype is the object's UUID on the wire; an
+    # api_name is a 400 (confirmed live 2026-11-16).
+    if isinstance(variable, dict) and variable.get("data_type") == "entity":
+        api_name = _api_name_of(variable.get("data_subtype"))
+        if api_name:
+            variable["data_subtype"] = ctx.object_uuid(api_name)
     return {
         **_variable_step_extras(block),
-        "sources": _normalize_variable_sources(block.get("sources") or []),
-        "variable": _normalize_variable(block.get("variable")),
+        "sources": _normalize_variable_sources(block.get("sources") or [], auto, ctx),
+        "variable": variable,
         "is_required": block.get("is_required", False),
     }
 
 
 @honours_all
 def _step_update_variable(
-    block: dict[str, Any], _auto: AutomationDef, _ctx: LiveContext
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
 ) -> dict[str, Any]:
     # update_variable.variable must be a plain name string (not a definition dict)
     var = block.get("variable")
@@ -3305,7 +3957,7 @@ def _step_update_variable(
     )
     return {
         **_variable_step_extras(block),
-        "sources": _normalize_variable_sources(block.get("sources") or []),
+        "sources": _normalize_variable_sources(block.get("sources") or [], auto, ctx),
         "variable": var_name,
         "is_required": block.get("is_required", False),
     }
@@ -3343,6 +3995,14 @@ def _normalize_variable(v: Any) -> Any:
     "run_tools_as_id",
     "max_sequential_turns",
     "tool_failure_policy",
+    # API-only, and a PUT that leaves them out keeps them (confirmed live
+    # 2026-11-25).
+    unsent_on_read=(
+        "fallback_model_name",
+        "fallback_business_plugin_app",
+        "output_format",
+        "input_value_source",
+    ),
 )
 def _step_call_llm(
     block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
@@ -3360,15 +4020,6 @@ def _step_call_llm(
         out["business_plugin_app_id"] = bpa_id
     if block.get("html_prompt") is not None:
         out["html_prompt"] = block["html_prompt"]
-    elif out.get("prompt"):
-        # Kizen's builder UI always keeps prompt/html_prompt in sync (same
-        # quirk as notify_member_via_text's content/html_content): a
-        # plain-prompt-only step still runs fine via the API but the
-        # rich-text prompt editor renders blank without this.
-        resolve_label, resolve_objectname = _merge_field_resolvers(auto, ctx)
-        out["html_prompt"] = (
-            f"<p>{merge_fields.render(out['prompt'], resolve_label=resolve_label, resolve_objectname=resolve_objectname)}</p>"
-        )
     if block.get("destinations"):
         out["destinations"] = _resolve_llm_destinations(
             block["destinations"], auto, ctx
@@ -3442,7 +4093,9 @@ def _normalize_destinations(destinations: list[dict[str, Any]]) -> list[dict[str
     return resolved
 
 
-@honours(
+# `data_type` is declared but never read: the builder sends the fixed value
+# (FIXED_DATA_TYPES), and a live read or a spec may still carry the key.
+_LLM_FILE_STEP_KEYS = (
     "model_name",
     "prompt",
     "html_prompt",
@@ -3458,8 +4111,31 @@ def _normalize_destinations(destinations: list[dict[str, Any]]) -> list[dict[str
     "data_type",
     "merge_field_validation",
 )
+# API-only, and a PUT that leaves them out keeps them (confirmed live
+# 2026-11-25).
+_LLM_FILE_STEP_UNSENT = (
+    "fallback_model_name",
+    "fallback_business_plugin_app",
+    "output_format",
+)
+
+
+@honours(*_LLM_FILE_STEP_KEYS, unsent_on_read=_LLM_FILE_STEP_UNSENT)
 def _step_file_content_extraction(
     block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    return _llm_file_step(block, auto, ctx, "file_content_extraction")
+
+
+@honours(*_LLM_FILE_STEP_KEYS, unsent_on_read=_LLM_FILE_STEP_UNSENT)
+def _step_audio_transcription(
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    return _llm_file_step(block, auto, ctx, "audio_transcription")
+
+
+def _llm_file_step(
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext, step_type: str
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "model_name": block.get("model_name"),
@@ -3488,12 +4164,7 @@ def _step_file_content_extraction(
     # Same wire conventions as variable sources: bare UUIDs, variable by name.
     source = None
     if block.get("input_value_source"):
-        (source,) = _normalize_variable_sources([block.get("input_value_source")])
-        for key in ("field", "relationship_field"):
-            ref = source.get(key)
-            if isinstance(ref, str) and "." in ref:
-                obj_api, fld_api = ref.split(".", 1)
-                source[key] = ctx.field_uuid(obj_api, fld_api)
+        source = _value_source(block["input_value_source"], auto, ctx)
     # Kizen takes exactly one of the two, and every read mirrors input_field
     # into a context_entity_field source. Collapse the mirror, so a re-save
     # sends what was written.
@@ -3517,12 +4188,6 @@ def _step_file_content_extraction(
     out["input_value_source"] = source
     if block.get("html_prompt") is not None:
         out["html_prompt"] = block["html_prompt"]
-    elif out.get("prompt"):
-        # Same prompt/html_prompt sync quirk as call_llm — see its comment.
-        resolve_label, resolve_objectname = _merge_field_resolvers(auto, ctx)
-        out["html_prompt"] = (
-            f"<p>{merge_fields.render(out['prompt'], resolve_label=resolve_label, resolve_objectname=resolve_objectname)}</p>"
-        )
     if block.get("merge_field_validation"):
         out["merge_field_validation"] = block["merge_field_validation"]
     if block.get("destinations"):
@@ -3531,8 +4196,7 @@ def _step_file_content_extraction(
         )
     if block.get("is_advanced") is not None:
         out["is_advanced"] = block["is_advanced"]
-    if block.get("data_type"):
-        out["data_type"] = block["data_type"]
+    out["data_type"] = FIXED_DATA_TYPES[step_type]
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -3770,6 +4434,34 @@ def _normalize_assigned_to(
     return {k: v for k, v in out.items() if v is not None}
 
 
+def _send_to_contact_field(
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> str | None:
+    """The recipient's relationship field as a UUID. Without it the server
+    500s, so a missing one names the candidates instead."""
+    ref = block.get("send_to_contact_field")
+    if ref is not None:
+        return _resolve_field(ref, auto, ctx)
+    if not auto.target_object:
+        # A live read (translate has no target object): keep what it stored
+        # rather than block show and the steps verbs on the automation.
+        return None
+    candidates = [
+        f["api_name"]
+        for f in ctx.object_data(auto.target_object)["fields"]
+        if "client_client"
+        in (
+            f.get("relation_target"),
+            (f.get("relation") or {}).get("related_object_object_name"),
+        )
+    ]
+    raise PlanError(
+        "send_to_contact_field is required: the relationship field that "
+        f"points at the contact. Candidates on {auto.target_object}: "
+        f"{', '.join(candidates) or 'none'}."
+    )
+
+
 @honours("send_to_contact_field", "send_from_owner", "email", "cc_team_member")
 def _step_send_related_contact_email(
     block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
@@ -3777,9 +4469,9 @@ def _step_send_related_contact_email(
     """Reads expand send_to_contact_field (field object) and email (full
     message resource); writes take the bare field UUID and an {id}
     association."""
-    out: dict[str, Any] = {}
-    if block.get("send_to_contact_field") is not None:
-        out["send_to_contact_field"] = _unwrap_id(block["send_to_contact_field"])
+    out: dict[str, Any] = {
+        "send_to_contact_field": _send_to_contact_field(block, auto, ctx)
+    }
     if block.get("send_from_owner") is not None:
         out["send_from_owner"] = block["send_from_owner"]
     email = block.get("email")
@@ -3795,18 +4487,23 @@ def _step_send_related_contact_email(
 
 @honours_all
 def _step_send_related_contact_text(
-    block: dict[str, Any], _auto: AutomationDef, _ctx: LiveContext
+    block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
 ) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    if block.get("send_to_contact_field") is not None:
-        out["send_to_contact_field"] = _unwrap_id(block["send_to_contact_field"])
+    # The model's old names for send_to_contact_field.
+    aliases = ("relationship_field_ref", "relationship_field_id")
+    if block.get("send_to_contact_field") is None:
+        alias = next((block[a] for a in aliases if block.get(a)), None)
+        block = {**block, "send_to_contact_field": alias}
+    out: dict[str, Any] = {
+        "send_to_contact_field": _send_to_contact_field(block, auto, ctx)
+    }
     text = block.get("text")
     if isinstance(text, str):
         out["text"] = {"id": text}
     elif isinstance(text, dict) and text.get("id"):
         out["text"] = {"id": text["id"]}
     for k, v in block.items():
-        if k in ("send_to_contact_field", "text") or v is None:
+        if k in ("send_to_contact_field", "text", *aliases) or v is None:
             continue
         if not isinstance(v, (dict, list)):
             out[k] = v
@@ -3850,12 +4547,9 @@ def _step_notify_member_via_email(
     `email: {id}`).
     """
     out: dict[str, Any] = {}
-    team_member = block.get("team_member")
-    if isinstance(team_member, dict):
-        out["team_member"] = _team_member_selector(team_member, auto, ctx)
-    cc = block.get("cc_team_member")
-    if isinstance(cc, dict):
-        out["cc_team_member"] = _team_member_selector(cc, auto, ctx)
+    for key in ("team_member", "cc_team_member"):
+        if isinstance(block.get(key), dict):
+            out[key] = _email_recipient(_team_member_selector(block[key], auto, ctx))
     message_id = (
         block.get("id")
         or block.get("email_template_id")
@@ -3866,15 +4560,79 @@ def _step_notify_member_via_email(
     return out
 
 
+def _email_recipient(selector: dict[str, Any]) -> dict[str, Any]:
+    """An email step names one team member as `employees`. It refuses the
+    text step's `employee` (confirmed live 2026-11-16), so that is sent as
+    `employees` with the one id."""
+    if selector.get("type") != "employee":
+        return selector
+    out = {k: v for k, v in selector.items() if k != "employee_id"}
+    ids = [*selector.get("employee_ids", []), selector.get("employee_id")]
+    out |= {"type": "employees", "employee_ids": [i for i in ids if i]}
+    return out
+
+
+def _text_html(
+    text: Any, given: Any, ctx: LiveContext | None, target_object: str | None = None
+) -> Any:
+    """The HTML side of a step text or webhook header, which the builder's
+    editor opens and a UI save writes back (confirmed live 2026-11-25):
+    ``given`` while it says what ``text`` says, so builder formatting
+    survives a round trip, else ``text`` rendered, so a cleared text clears
+    it. With no plain text and no ``given``, ``given``."""
+    if not isinstance(text, str) or (not text and not given):
+        return given
+    if isinstance(given, str) and merge_fields.same_text(text, given):
+        return given
+    if ctx is None:
+        return merge_fields.render_html(text)
+    resolve_label, resolve_objectname = _merge_field_resolvers(target_object, ctx)
+    return merge_fields.render_html(
+        text, resolve_label=resolve_label, resolve_objectname=resolve_objectname
+    )
+
+
+def _render_text_html(
+    step_type: str, block: dict[str, Any], auto: AutomationDef, ctx: LiveContext
+) -> None:
+    """Fill in the HTML side of each text the step carries
+    (`merge_fields.TEXT_SITES`). A static source counts only as a string;
+    a `schedule_activity` note already HTML is left as written."""
+    from kizen_builder.tools.automation_check import _dig
+
+    for site in merge_fields.TEXT_SITES:
+        if site.step_type != step_type:
+            continue
+        parent, _, text_key = site.text.partition(".")[2].rpartition(".")
+        html_key = site.html.rpartition(".")[2]
+        holders = [v for _, v in _dig(block, parent)] if parent else [block]
+        for holder in holders:
+            text = holder.get(text_key)
+            if not isinstance(text, str) or (
+                "source_type" in holder
+                and (holder["source_type"], holder.get("source_subtype"))
+                != ("static", "string")
+            ):
+                continue
+            if html_key == text_key:
+                if not text.startswith("<p"):
+                    holder[text_key] = _text_html(text, None, ctx, auto.target_object)
+                continue
+            html_text = _text_html(text, holder.get(html_key), ctx, auto.target_object)
+            if html_text is not None:
+                holder[html_key] = html_text
+
+
 def _merge_field_resolvers(
-    auto: AutomationDef, ctx: LiveContext
+    target_object: str | None, ctx: LiveContext
 ) -> tuple[merge_fields.ResolveLabel, merge_fields.ResolveObjectName]:
     """The label/objectname resolvers `merge_fields.render` needs for one
     automation payload build, backed by this plan call's `LiveContext`.
 
     ``entity_record``/``custom_objects`` (the reserved pseudo-tokens for "the
     triggering record" and "the automation's own target_object") resolve
-    against the automation's `target_object`; any other namespace outside
+    against the automation's `target_object`; an ``integration_secret`` is
+    labelled with the secret's description; any other namespace outside
     `merge_fields.RESERVED_NAMESPACES` is treated as a real custom object's
     own api_name and resolved against itself. Neither resolver attempts a
     relationship-hop field path (more than one segment past the namespace,
@@ -3885,10 +4643,24 @@ def _merge_field_resolvers(
     """
 
     def resolve_label(namespace: str, field_path: str) -> str | None:
+        if namespace == "integration_secret":
+            return ctx.integration_secret_description(field_path)
+        if namespace not in merge_fields.RESERVED_NAMESPACES:
+            # An unknown object fails the plan; an unknown field on a real
+            # one falls back to the title-cased label below.
+            try:
+                ctx.object_data(namespace)
+            except PlanError as e:
+                raise PlanError(
+                    f"merge field '{{{{ {namespace}.{field_path} }}}}': no object "
+                    f"'{namespace}' in '{ctx.env}'. A merge field starts with a "
+                    "merge-field namespace (entity_record, custom_objects, …) or "
+                    "an object's api_name; kizen objects list shows them."
+                ) from e
         if "." in field_path:
             return None
         if namespace in ("entity_record", "custom_objects"):
-            object_api_name = auto.target_object
+            object_api_name = target_object
         elif namespace not in merge_fields.RESERVED_NAMESPACES:
             object_api_name = namespace
         else:
@@ -3902,10 +4674,8 @@ def _merge_field_resolvers(
         return data.get("display_name") or field_path
 
     def resolve_objectname(namespace: str) -> str | None:
-        try:
-            return ctx.object_data(namespace).get("display_name")
-        except PlanError:
-            return None
+        # resolve_label has already refused an unknown object.
+        return ctx.object_data(namespace).get("display_name")
 
     return resolve_label, resolve_objectname
 
@@ -3936,16 +4706,6 @@ def _step_notify_member_via_text(
     for key in ("content", "html_content"):
         if block.get(key) is not None:
             out[key] = block[key]
-    if out.get("content") and not out.get("html_content"):
-        # Kizen's builder UI always keeps content/html_content in sync
-        # (confirmed from a live capture); a plain-content-only step still
-        # renders in the API but shows blank/wrong in the UI without this.
-        # Merge-field tokens (e.g. `{{ entity_record.owner }}`) render into
-        # the UI's special span markup rather than being escaped literally.
-        resolve_label, resolve_objectname = _merge_field_resolvers(auto, ctx)
-        out["html_content"] = (
-            f"<p>{merge_fields.render(out['content'], resolve_label=resolve_label, resolve_objectname=resolve_objectname)}</p>"
-        )
     base_id = block.get("base_message_id") or block.get("message_template_id")
     if base_id:
         out["base_message_id"] = base_id
@@ -3989,6 +4749,8 @@ def _step_math_operator(
         v = item.get("variable")
         if isinstance(v, dict) and v.get("name"):
             item["variable"] = {"name": v["name"]}
+        elif isinstance(v, str):
+            item["variable"] = {"name": v}
         args.append(item)
     out["simple_builder_arguments"] = args
     return {k: v for k, v in out.items() if v is not None}
@@ -4098,24 +4860,7 @@ def _code_input(
         else:
             out["static_value"] = {"value": sv, "entity_record": None, "employee": None}
     elif it == "related_field":
-        # Wire requires BOTH the relationship field on this object (`field`)
-        # and the field on the related object (`related_field`), each {id}.
-        fld = inp.get("field")
-        fld_id = _unwrap_id(fld) or inp.get("field_id")
-        if not fld_id:
-            raise PlanError(
-                f"{where} input '{inp['name']}' is type 'related_field' but "
-                "has no `field` (the relationship field on the automation's object)"
-            )
-        out["field"] = {"id": fld_id}
-        rf = inp.get("related_field")
-        rf_id = _unwrap_id(rf)
-        if not rf_id:
-            raise PlanError(
-                f"{where} input '{inp['name']}' is type 'related_field' but "
-                "has no `related_field` (the field on the related object)"
-            )
-        out["related_field"] = {"id": rf_id}
+        out |= _related_field_binding(inp, f"{where} input", auto, ctx)
     if inp.get("data_type"):
         out["data_type"] = inp["data_type"]
     if inp.get("is_list") is not None:
@@ -4162,25 +4907,7 @@ def _code_output(
             )
         out["variable"] = {"name": name}
     elif ot == "related_field":
-        # Mirrors the related_field branch in _code_input: wire requires
-        # BOTH the relationship field on this object (`field`) and the
-        # field on the related object (`related_field`), each {id}.
-        fld = o.get("field")
-        fld_id = _unwrap_id(fld) or o.get("field_id")
-        if not fld_id:
-            raise PlanError(
-                f"{where} output '{o['name']}' is type 'related_field' but "
-                "has no `field` (the relationship field on the automation's object)"
-            )
-        out["field"] = {"id": fld_id}
-        rf = o.get("related_field")
-        rf_id = _unwrap_id(rf)
-        if not rf_id:
-            raise PlanError(
-                f"{where} output '{o['name']}' is type 'related_field' but "
-                "has no `related_field` (the field on the related object)"
-            )
-        out["related_field"] = {"id": rf_id}
+        out |= _related_field_binding(o, f"{where} output", auto, ctx)
     if o.get("conflict_resolution"):
         out["conflict_resolution"] = o["conflict_resolution"]
     if o.get("create_missing_option") is not None:
@@ -4189,6 +4916,129 @@ def _code_output(
         out["data_type"] = o["data_type"]
     if o.get("is_list") is not None:
         out["is_list"] = o["is_list"]
+    return out
+
+
+def _related_field_binding(
+    item: dict[str, Any], what: str, auto: AutomationDef, ctx: LiveContext
+) -> dict[str, Any]:
+    """The wire ``field`` and ``related_field`` of a code-step input or
+    output of type ``related_field``. ``field`` is the relationship field on
+    the automation's object, given as for a ``field`` input (``field_id``,
+    ``field`` or ``field_ref``); ``related_field`` is the field on the
+    related object, as an id or an ``object.field`` ref."""
+    fld_id = (
+        item.get("field_id")
+        or _resolve_field(item.get("field"), auto, ctx)
+        or (
+            _resolve_field_ref(item["field_ref"], auto, ctx)
+            if item.get("field_ref")
+            else None
+        )
+    )
+    if not fld_id:
+        raise PlanError(
+            f"{what} '{item['name']}' is type 'related_field' but has no "
+            "`field` (the relationship field on the automation's object)"
+        )
+    rf_id = _unwrap_id(item.get("related_field")) or item.get("related_field_ref")
+    if not rf_id:
+        raise PlanError(
+            f"{what} '{item['name']}' is type 'related_field' but has no "
+            "`related_field` (the field on the related object)"
+        )
+    if not is_uuid(rf_id) and "." in rf_id:
+        rf_id = ctx.field_uuid(*rf_id.split(".", 1))
+    elif not is_uuid(rf_id) and rf_id == item.get("related_field_ref"):
+        # A bare name: which object it is on depends on the hop.
+        raise PlanError(
+            f"{what} '{item['name']}': related_field_ref '{rf_id}' must be "
+            "`object.field` or a field UUID"
+        )
+    return {"field": {"id": fld_id}, "related_field": {"id": rf_id}}
+
+
+def _date_field_finding(
+    block: dict[str, Any] | None,
+    auto: AutomationDef,
+    ctx: LiveContext,
+    *,
+    path: str,
+    fix: str,
+    step: str | None = None,
+) -> Finding | None:
+    """A finding when a built ``on_or_around_date`` block (trigger or
+    schedule) uses ``on_day_and_time`` on a field that isn't a datetime.
+    The server 400s it with "Field must be datetime when date_offset is
+    on_day_and_time" (confirmed live 2026-11-17)."""
+    if not block or block.get("date_offset") != "on_day_and_time":
+        return None
+    field_id = _unwrap_id(block.get("field_id"))
+    if not auto.target_object or not isinstance(field_id, str):
+        return None
+    try:
+        field = ctx.field_by_id(auto.target_object, field_id)
+    except (PlanError, KizenAPIError):
+        return None  # can't read the object: leave it to the server
+    if not field or field.get("field_type") == "datetime":
+        return None
+    name = field.get("api_name") or field.get("name")
+    return Finding(
+        f"on_day_and_time needs a datetime field; '{name}' is "
+        f"{field.get('field_type')}. Use {fix}, or a datetime field.",
+        path=path,
+        step=step,
+        got=name,
+        hint=f"kizen objects get {auto.target_object}",
+    )
+
+
+def _to_many_related_field_findings(
+    step_type: str,
+    key: str,
+    block: dict[str, Any],
+    auto: AutomationDef,
+    ctx: LiveContext,
+) -> list[Finding]:
+    """A finding per built ``related_field`` input or output whose ``field``
+    is a to-many relationship on ``target_object``. The server 400s it with
+    "The field must not allow multiple values for type 'related_field'"
+    (confirmed live 2026-11-16)."""
+    if not auto.target_object:
+        return []
+    try:
+        fields = ctx.object_data(auto.target_object)["fields"]
+    except PlanError:
+        return []  # can't read the object: leave it to the server
+    by_id = {f.get("id"): f for f in fields}
+    block_field = _block_field_for(step_type)
+    out: list[Finding] = []
+    for side, kind in (("inputs", "input_type"), ("outputs", "output_type")):
+        for i, item in enumerate(block.get(side) or []):
+            if item.get(kind) != "related_field":
+                continue
+            hop = by_id.get(_unwrap_id(item.get("field")))
+            if not hop or not hop.get("relation") or _is_single_value_relationship(hop):
+                continue
+            name = hop.get("api_name")
+            if side == "inputs":
+                fix = (
+                    f"Read the related records with input_type 'field' on "
+                    f"'{name}', data_type 'entity' and is_list true."
+                )
+            else:
+                fix = "Update the related records with a modify_related_entities step."
+            out.append(
+                Finding(
+                    f"'{name}' is a to-many relationship "
+                    f"({hop['relation'].get('cardinality')}); related_field "
+                    f"needs a single-value one. {fix}",
+                    path=f"{block_field}.{side}[{i}].field",
+                    step=key,
+                    got=name,
+                    hint=f"kizen objects get {auto.target_object}",
+                )
+            )
     return out
 
 
@@ -4214,9 +5064,7 @@ _STEP_BUILDERS: dict[str, Any] = {
     "update_variable": _step_update_variable,
     "call_llm": _step_call_llm,
     "file_content_extraction": _step_file_content_extraction,
-    # Same wire shape as file_content_extraction (model/prompt/plugin/
-    # input_field/destinations), just data_type=audio.
-    "audio_transcription": _step_file_content_extraction,
+    "audio_transcription": _step_audio_transcription,
     "assign_team_member": _step_assign_team_member,
     "schedule_activity": _step_schedule_activity,
     "send_related_contact_email": _step_send_related_contact_email,
@@ -4225,6 +5073,7 @@ _STEP_BUILDERS: dict[str, Any] = {
     "notify_member_via_text": _step_notify_member_via_text,
     "math_operator": _step_math_operator,
     "search_records": _step_search_records,
+    "find_single_record": _step_find_single_record,
 }
 
 # One line per wired step type, for `kizen automations step-types list`.
@@ -4261,6 +5110,7 @@ STEP_PURPOSES: dict[str, str] = {
     "notify_member_via_text": "text a team member",
     "math_operator": "arithmetic into a variable or field",
     "search_records": "search an object into an array variable",
+    "find_single_record": "find one record of an object into a variable or field",
     "branch": "run its children in parallel (a branch group)",
     "merge_branches": "rejoin a branch group",
     "next_or_finish": "close a loop body",
@@ -4321,11 +5171,38 @@ KNOWN_ENUM_CHOICES: dict[str, dict[str, KnownChoices]] = {
     },
     "notify_member_via_text": {
         "team_member.type": KnownChoices(
-            values=("employee",),
-            source=(
-                "First-Use-Feedback session, confirmed live 2026-08-11 "
-                "(00-inbox/First-Use-Feedback.md); no repo fixture yet"
+            values=(
+                "owner",
+                "last_active",
+                "last_active_role",
+                "team_selector_field",
+                "employee",
             ),
+            source="a create per value on cli-testing, 2026-11-16",
+        ),
+    },
+    "find_single_record": {
+        "filter_type": KnownChoices(
+            values=("all_records", "custom_filter", "in_group", "not_in_group"),
+            source=_SCHEMA_2026_11_25,
+        ),
+        "sort_direction": KnownChoices(
+            values=("asc", "desc"), source=_SCHEMA_2026_11_25
+        ),
+        "when_no_records_found": KnownChoices(
+            values=("error", "blank"), source=_SCHEMA_2026_11_25
+        ),
+        "when_multiple_records_found": KnownChoices(
+            values=("use_first", "error", "blank"), source=_SCHEMA_2026_11_25
+        ),
+        "conflict_resolution": KnownChoices(
+            values=(
+                "overwrite",
+                "add_only",
+                "update_if_blank",
+                "overwrite_except_null",
+            ),
+            source=_SCHEMA_2026_11_25,
         ),
     },
 }

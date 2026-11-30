@@ -45,6 +45,7 @@ from kizen_builder.tools.planners.automations import (
     _block_field_for,
     _merge_server_state,
     _prefix_for,
+    _reject_unhonoured_goal_trigger_keys,
     _reject_unhonoured_keys,
     _strip,
     _unwrap_id,
@@ -98,6 +99,34 @@ def synthesize_step_keys(raw: dict[str, Any]) -> dict[str, str]:
     return {
         s["id"]: f"s{i:02d}_{s['step_type']}" for i, s in enumerate(_sorted_steps(raw))
     }
+
+
+def planned_step_keys(steps: list[dict[str, Any]]) -> dict[str, str]:
+    """Each wire step's key → the key a read gives it after the write.
+
+    Kizen stores no step keys, so every read re-synthesizes them from order.
+    """
+    return synthesize_step_keys(
+        {
+            "steps": [
+                {"id": s["key"], "step_type": s["type"], "order": s.get("order")}
+                for s in steps
+            ]
+        }
+    )
+
+
+def written_step_keys(
+    steps: list[dict[str, Any]], raw: dict[str, Any]
+) -> dict[str, str]:
+    """Each sent wire step's key → its key in the server's response to the
+    write, paired by order. Empty when the response's step count differs."""
+    live = synthesize_step_keys(raw)
+    sent = sorted(steps, key=lambda s: s.get("order") or 0)
+    got = _sorted_steps(raw)
+    if len(sent) != len(got):
+        return {}
+    return {s["key"]: live[g["id"]] for s, g in zip(sent, got, strict=True)}
 
 
 def synthesize_trigger_keys(raw: dict[str, Any]) -> dict[str, str]:
@@ -216,13 +245,15 @@ def _live_step_to_wire(
 
     block = dict(step.get(cfg_key) or {})
 
-    where = f"{where} step '{p['key']}' {cfg_key}"
+    step_where = f"{where} step '{p['key']}'"
+    where = f"{step_where} {cfg_key}"
     if step_type == "go_to_automation_step":
         block = _rewire_go_to(block, step_keys, trigger_keys, where)
 
     builder = _STEP_BUILDERS.get(step_type)
     if builder is not None:
         _reject_unhonoured_keys(builder, block, where, live=True)
+        _reject_unhonoured_goal_trigger_keys(step_type, block, step_where, live=True)
         p[cfg_key] = builder(block, _SHIM_AUTO, _SHIM_CTX)
     else:
         p[cfg_key] = _generic_block(block)
@@ -354,7 +385,12 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
         if pk and pk not in key_set:
             problems.append(f"step '{s.get('key')}' has dangling parent_key '{pk}'")
         branch = s.get("parent_yes_no") or ""
-        if branch:
+        if branch and not pk:
+            problems.append(
+                f"step '{s.get('key')}' sets parent_yes_no='{branch}' but has no "
+                "parent_key; a branch needs the condition or goal it hangs off"
+            )
+        elif branch:
             parent = by_key.get(pk)
             if parent is not None and parent.get("type") not in ("condition", "goal"):
                 problems.append(
@@ -405,10 +441,23 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
             "automation, before every other step (server 400s otherwise)"
         )
 
-    orders = [t.get("order") for t in payload.get("triggers") or []]
-    if sorted(orders) != list(range(len(orders))):
-        problems.append(f"trigger orders must be sequential from 0: got {orders}")
+    problem = trigger_order_problem(
+        [t.get("order") for t in payload.get("triggers") or []]
+    )
+    if problem:
+        problems.append(problem)
     return problems
+
+
+def trigger_order_problem(orders: list[Any]) -> str | None:
+    """Trigger orders must be exactly 0..N-1 (the server 400s otherwise).
+    An unset order is sent as 0, so two unordered triggers collide."""
+    if sorted(o or 0 for o in orders) == list(range(len(orders))):
+        return None
+    return (
+        f"trigger orders must be sequential from 0 to {len(orders) - 1}, got "
+        f"{orders}; set an explicit, unique `order` on each trigger"
+    )
 
 
 def _branch_group_problems(steps: list[dict[str, Any]]) -> list[str]:
@@ -829,8 +878,8 @@ def _diff(a: Any, b: Any, path: str) -> list[tuple[str, Any, Any]]:
 # Per-side synthetic naming, not automation content — excluded from
 # comparison so a spec that changes nothing produces an empty diff even
 # though `key` is resynthesized from live order on one side and authored by
-# hand on the other (see `automation.md`'s "GET and PUT are different
-# dialects").
+# hand on the other (see docs/automations-wire.md, "Previewing an update
+# before you send it").
 _WIRE_DIFF_EXCLUDED = {"key", "parent_key", "prefix"}
 
 # Step-level keys the live side always carries and a spec-built payload may
@@ -855,6 +904,7 @@ _DEFAULT_DESCRIPTIONS = {
     "condition": "Condition",
     "delay": "Delay",
     "exit_loop": "Exit Loop",
+    "find_single_record": "Action: Find Single Record",
     "initialize_variable": "Initialize Variable",
     "loop": "Loop",
     "manual": "Manual",
@@ -873,14 +923,18 @@ _DERIVED_VARIABLE_KEYS = frozenset({"is_array_item_variable", "source_array_vari
 
 def _diffable_variable(var: Any) -> Any:
     """A variable definition as `diff` compares it: without the keys the
-    server derives from a loop, and with a null key the same as an absent
-    one, since a spec can't send null and an omitted key reads back null."""
+    server derives from a loop, with a null key the same as an absent one,
+    since a spec can't send null and an omitted key reads back null, and with
+    an absent `is_return_variable` as the false Kizen stores for it."""
     if not isinstance(var, dict):
         return var
     return {
-        k: v
-        for k, v in var.items()
-        if k not in _DERIVED_VARIABLE_KEYS and v is not None
+        "is_return_variable": False,
+        **{
+            k: v
+            for k, v in var.items()
+            if k not in _DERIVED_VARIABLE_KEYS and v is not None
+        },
     }
 
 
@@ -894,7 +948,7 @@ def _with_default_description(item: dict[str, Any]) -> dict[str, Any]:
 def _diffable_variable_block(step_type: str, block: dict[str, Any]) -> dict[str, Any]:
     """An initialize_variable/update_variable block with its omitted defaults
     filled in: `deduplicate_array`, a static list source's `array_separator`,
-    and an update_variable source's `value_html`."""
+    and a source's `value_html`."""
     out = {**_VARIABLE_BLOCK_DEFAULTS, **block}
     if step_type == "initialize_variable" and "variable" in out:
         out["variable"] = _diffable_variable(out["variable"])
@@ -906,8 +960,7 @@ def _diffable_variable_block(step_type: str, block: dict[str, Any]) -> dict[str,
                     src.get("value"), list
                 ):
                     src = {"array_separator": "comma", **src}
-                if step_type == "update_variable":
-                    src = {"value_html": "", **src}
+                src = {"value_html": "", **src}
             sources.append(src)
         out["sources"] = sources
     return out

@@ -122,7 +122,7 @@ def update_smart_connector(
 
     Everything past creation is a PATCH against this endpoint:
     ``source_file_id``, ``execution_variables``, ``flow``, ``kizen_data_seeds``,
-    and the ``status`` flip to ``operational``.
+    ``sql_parameters``, and the ``status`` flip to ``operational``.
     """
     return client.patch(f"{_BASE}/{connector}", json=payload)
 
@@ -190,6 +190,17 @@ def list_executions(
     return client.paginate(f"{_BASE}/{connector}/executions", params or None)
 
 
+def count_executions(
+    client: KizenClient, connector: str, *, status: str, include_dry_run: bool
+) -> int:
+    """How many executions match, read from the list's ``count`` (one row fetched)."""
+    page = client.get(
+        f"{_BASE}/{connector}/executions",
+        params={"status": status, "include_dry_run": include_dry_run, "page_size": 1},
+    )
+    return int(page.get("count") or 0)
+
+
 def get_execution(
     client: KizenClient, connector: str, execution_id: str
 ) -> dict[str, Any]:
@@ -199,10 +210,14 @@ def get_execution(
     scoped to the connector, so another connector's execution is not found.
     The row is matched by id rather than trusted, because ``ids`` also takes a
     comma list and an ignored filter would return the whole history.
+
+    ``include_dry_run`` is deliberately not sent: despite its name,
+    ``include_dry_run=true`` narrows the list to dry runs *only*, while
+    omitting it returns both live and dry runs (confirmed live 2026-11-11).
     """
     if "," in execution_id:
         raise LookupError(f"expected one execution id, got '{execution_id}'.")
-    rows = list_executions(client, connector, ids=execution_id, include_dry_run=True)
+    rows = list_executions(client, connector, ids=execution_id)
     for row in rows:
         if str(row.get("id", "")).lower() == execution_id.lower():
             return row
