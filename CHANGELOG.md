@@ -59,6 +59,13 @@ called out explicitly under **Changed** or **Removed**.
   `when_no_records_found` and `when_multiple_records_found` choose between an
   error and a blank result. `kizen automations step-types show
   find_single_record` lists the choices.
+- **SmartConnector SQL parameters can be set and removed.** `kizen
+  smart-connectors set-sql-params <connector> --param name=value` sets the
+  values a script reads from `meta.parameters`, and `--unset name` removes one.
+  Both are repeatable. Names you don't pass keep their value, and the change
+  applies to the next run with no publish. Like the UI, a change to an
+  operational connector also sets it inactive. Run `smart-connectors activate`
+  afterwards.
 
 ### Changed
 
@@ -173,6 +180,10 @@ called out explicitly under **Changed** or **Removed**.
   updates now append too. A step with an `id` keeps its live value, and
   `automations diff` no longer shows that kept value as removed. Set
   `value_resolution: "overwrite"` to replace.
+- **`smart-connectors activate` warns about queued live executions.** When it
+  switches an inactive connector on, the preview shows how many live
+  executions are pending. They resume once the connector is active. This
+  matches the warning on the UI's "Active?" toggle.
 
 ### Fixed
 
@@ -183,6 +194,12 @@ called out explicitly under **Changed** or **Removed**.
   keep a variable's `is_return_variable`, and `diff` no longer reports it as
   removed. `steps get` output for an `initialize_variable` step can be passed
   back to `steps edit` again.
+
+- **Extraction steps always use the builder's data type.** A
+  `file_content_extraction` spec with `data_type: doc` saved a step that failed
+  when it ran. The CLI now always sends `image` (`audio` for
+  `audio_transcription`), refuses any other value, and rewrites a `doc` step on
+  any write to its automation (`automations diff` shows the change).
 
 - **Automations with a plugin step pinned to a preview can be edited.** The
   CLI used to refuse them. `automations update` now keeps the step's
