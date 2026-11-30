@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from typing import Any
 
@@ -26,6 +25,7 @@ from kizen_builder.cli._shared import (
     cli_errors,
     console,
     err_console,
+    limit_option,
 )
 from kizen_builder.cli.automations import autos_app
 from kizen_builder.tools import automations as auto_tools
@@ -64,7 +64,7 @@ def _require_run_uuid(execution_id: str) -> None:
 def _history_error_str(e: dict[str, Any]) -> str:
     error = e.get("error")
     if isinstance(error, (dict, list)):
-        return json.dumps(error)
+        return out.inline_json(error)
     return str(error) if error else ""
 
 
@@ -201,6 +201,7 @@ def runs_view(
         table=table,
         csv_rows=csv_rows,
         csv_columns=csv_columns,
+        prune=not steps,
     )
 
     if wait:
@@ -214,9 +215,7 @@ def runs_view(
 @runs_app.command("list")
 def runs_list(
     api_name: str = typer.Argument(..., help="Automation api_name."),
-    limit: int = typer.Option(
-        25, "--limit", "-n", help="Max runs to return (max 100)."
-    ),
+    limit: int = limit_option(25, "runs"),
     output: str = OUTPUT_OPTION,
     json_out: bool = JSON_OPTION,
 ) -> None:
@@ -228,7 +227,7 @@ def runs_list(
     """
     fmt = out.resolve_format(output, json_out)
     with cli_errors(LookupError):
-        results = auto_tools.list_executions(api_name, limit=limit)
+        results = auto_tools.list_executions(api_name, limit=limit or None)
 
     def table() -> None:
         # Show ids in full (not truncated): the execution_id is the argument
@@ -334,11 +333,9 @@ def _run_execution_action(
     with cli_errors(LookupError):
         result = call()
     if json_out:
-        typer.echo(json.dumps(result, indent=2, default=str))
+        out.emit_json(result)
     elif "result" in result:
-        console.print(
-            f"[green]ok[/green] — {json.dumps(result['result'], indent=2, default=str)}"
-        )
+        console.print(f"[green]ok[/green] — {out.dumps_json(result['result'])}")
     else:
         console.print(
             f"[green]ok[/green] — {execution_id}: "

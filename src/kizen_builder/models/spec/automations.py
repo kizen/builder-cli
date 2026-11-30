@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from kizen_builder.models.spec._base import ApiName
 from kizen_builder.models.spec.automations_actions_code import (
@@ -30,6 +30,7 @@ from kizen_builder.models.spec.automations_actions_control import (
 from kizen_builder.models.spec.automations_actions_data import (
     ActionChangeFieldValueConfig,
     ActionCreateRelatedEntityConfig,
+    ActionFindSingleRecordConfig,
     ActionInitializeVariableConfig,
     ActionMathOperatorConfig,
     ActionModifyRelatedEntitiesAutomationConfig,
@@ -89,6 +90,7 @@ _STEP_TYPE_TO_CONFIG_FIELD: dict[str, str | None] = {
     "update_variable": "action_update_variable",
     "archive_record": "action_archive_record",
     "search_records": "action_search_records",
+    "find_single_record": "action_find_single_record",
     "branch": None,
     "merge_branches": None,
     "next_or_finish": None,
@@ -114,6 +116,7 @@ _STEPS_REQUIRING_CONFIG = {
     "start_automation",
     "update_variable",
     "search_records",
+    "find_single_record",
 }
 
 
@@ -242,6 +245,7 @@ class AutomationStepDef(BaseModel):
     action_update_variable: ActionUpdateVariableConfig | None = None
     action_archive_record: ActionArchiveRecordConfig | None = None
     action_search_records: ActionSearchRecordsConfig | None = None
+    action_find_single_record: ActionFindSingleRecordConfig | None = None
 
     @model_validator(mode="after")
     def _validate_step_config(self) -> Self:
@@ -304,12 +308,16 @@ class AutomationDef(BaseModel):
     steps: list[AutomationStepDef] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _validate_automation(self) -> Self:
+    def _validate_automation(self, info: ValidationInfo) -> Self:
         if self.type == "record_based" and self.target_object is None:
             raise ValueError(
                 "record_based automations require 'target_object' (the api_name of "
                 "the custom object this automation runs against)"
             )
+        # The planner passes `graph: False` and lists every graph problem
+        # from `translate.validate_payload` on the built payload instead.
+        if (info.context or {}).get("graph") is False:
+            return self
 
         # Step keys must be unique
         keys = [s.key for s in self.steps]

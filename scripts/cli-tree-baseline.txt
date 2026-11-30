@@ -126,7 +126,11 @@
 │ --dry-run                                        Show the plan without applying.                 │
 │ --yes               -y                           Skip the y/N confirmation prompt.               │
 │ --json                                           Emit JSON (plan with --dry-run, results         │
-│                                                  otherwise).                                     │
+│                                                  otherwise). `raw` holds the server response's   │
+│                                                  top-level values; `--full` gives the whole      │
+│                                                  body.                                           │
+│ --full                                           With --json, keep the whole server response in  │
+│                                                  `raw`.                                          │
 │ --help                                           Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -143,7 +147,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -158,7 +164,9 @@
 │ --name             <str>  Name for the copy. Default: the server's '<name> (copy #N)'.           │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -204,7 +212,10 @@
 │                                with a "fields" list). Omit with stdin to read from stdin.        │
 │ --dry-run                      Show the plan without applying.                                   │
 │ --yes           -y             Skip the y/N confirmation prompt.                                 │
-│ --json                         Emit JSON (plan with --dry-run, results otherwise).               │
+│ --json                         Emit JSON (plan with --dry-run, results otherwise). `raw` holds   │
+│                                the server response's top-level values; `--full` gives the whole  │
+│                                body.                                                             │
+│ --full                         With --json, keep the whole server response in `raw`.             │
 │ --help                         Show this message and exit.                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -222,7 +233,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -263,7 +276,9 @@
 │ --option           <str>  Option label to add (repeatable).                                      │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -281,7 +296,9 @@
 │ --remap-to          <str>  Move records using the removed option onto this option first.         │
 │ --dry-run                  Show the plan without applying.                                       │
 │ --yes       -y             Skip the y/N confirmation prompt.                                     │
-│ --json                     Emit JSON (plan with --dry-run, results otherwise).                   │
+│ --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds the   │
+│                            server response's top-level values; `--full` gives the whole body.    │
+│ --full                     With --json, keep the whole server response in `raw`.                 │
 │ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -302,6 +319,9 @@
 │ --dry-run                               Show the plan without applying.                          │
 │ --yes          -y                       Skip the y/N confirmation prompt.                        │
 │ --json                                  Emit JSON (plan with --dry-run, results otherwise).      │
+│                                         `raw` holds the server response's top-level values;      │
+│                                         `--full` gives the whole body.                           │
+│ --full                                  With --json, keep the whole server response in `raw`.    │
 │ --help                                  Show this message and exit.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -408,7 +428,10 @@
 │                                   (repeatable).                                                  │
 │    --dry-run                      Show the plan without applying.                                │
 │    --yes           -y             Skip the y/N confirmation prompt.                              │
-│    --json                         Emit JSON (plan with --dry-run, results otherwise).            │
+│    --json                         Emit JSON (plan with --dry-run, results otherwise). `raw`      │
+│                                   holds the server response's top-level values; `--full` gives   │
+│                                   the whole body.                                                │
+│    --full                         With --json, keep the whole server response in `raw`.          │
 │    --help                         Show this message and exit.                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -425,7 +448,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -474,7 +499,10 @@
 │ --clear-notifications                 Remove every reminder.                                     │
 │ --dry-run                             Show the plan without applying.                            │
 │ --yes                  -y             Skip the y/N confirmation prompt.                          │
-│ --json                                Emit JSON (plan with --dry-run, results otherwise).        │
+│ --json                                Emit JSON (plan with --dry-run, results otherwise). `raw`  │
+│                                       holds the server response's top-level values; `--full`     │
+│                                       gives the whole body.                                      │
+│ --full                                With --json, keep the whole server response in `raw`.      │
 │ --help                                Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -511,7 +539,11 @@
 │ --dry-run                                             Show the plan without applying.            │
 │ --yes                    -y                           Skip the y/N confirmation prompt.          │
 │ --json                                                Emit JSON (plan with --dry-run, results    │
-│                                                       otherwise).                                │
+│                                                       otherwise). `raw` holds the server         │
+│                                                       response's top-level values; `--full`      │
+│                                                       gives the whole body.                      │
+│ --full                                                With --json, keep the whole server         │
+│                                                       response in `raw`.                         │
 │ --help                                                Show this message and exit.                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -552,7 +584,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --plan-file          <str>  Path to a plan JSON file. Default: read from stdin.                  │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit results as JSON.                                                │
+│ --json                      Emit results as JSON. `raw` holds the server response's top-level    │
+│                             values; `--full` gives the whole body.                               │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -571,7 +605,8 @@
 │                       call_llm/file_content_extraction/                                          │
 │                       audio_transcription/condition llm_decision steps, with each provider's     │
 │                       business_plugin_app_id. The CLI fills a step's business_plugin_app_id      │
-│                       from this list, so a spec needs only model_name — see automation.md.       │
+│                       from this list, so a spec needs only model_name — see `kizen automations   │
+│                       step-types show call_llm`.                                                 │
 │ roundtrip             Verify GET→PUT translation fidelity for one automation.                    │
 │ diff                  Show what `automations update` from this spec would change on the          │
 │                       live automation — read-only, no write is made.                             │
@@ -627,7 +662,9 @@
 │                             stdin.                                                               │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -659,7 +696,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -671,13 +710,12 @@
  Triggers/steps are matched by `id` first (regardless of `key`/order),                              
  position among the rest as a fallback for a spec with no `id`s at all.                             
  `key`/`parent_key`/`prefix` are excluded from the comparison — they're                             
- per-side synthetic naming (see `kizen docs show automation`), not                                  
- automation content — but a genuine reparenting still shows, compared by                            
- matched identity rather than raw key. Each line is labelled with the                               
- first octet of the step/trigger's `id` so it can be matched to what's                              
- visible in the UI; it is unique within one automation. Under `--json`, an                          
- added or removed step/trigger also carries its full `id` in the leaf                               
- value.                                                                                             
+ per-side synthetic naming, not automation content — but a genuine                                  
+ reparenting still shows, compared by matched identity rather than raw                              
+ key. Each line is labelled with the first octet of the step/trigger's                              
+ `id` so it can be matched to what's visible in the UI; it is unique                                
+ within one automation. Under `--json`, an added or removed step/trigger                            
+ also carries its full `id` in the leaf value.                                                      
                                                                                                     
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
 │ *    api_name      <str>  Automation api_name. [required]                                        │
@@ -704,7 +742,9 @@
 │                           itself — kept for forward compatibility.                               │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -743,7 +783,9 @@
 │    --parent           <str>  Parent folder name/UUID.                                            │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -757,7 +799,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -782,7 +826,9 @@
 │ --parent           <str>  New parent folder name/UUID.                                           │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -790,16 +836,22 @@
                                                                                                     
  Show one automation in full (triggers + steps).                                                    
                                                                                                     
- `--output json` / `--json` emit the summary (no step configs);                                     
- `--raw` emits the full API response; `--output csv` emits the step                                 
- list (one row per step).                                                                           
+ Step rows lead with the key the `steps` verbs take (`s07_condition`).                              
+ `--output json` / `--json` emit the outline first and the config blocks                            
+ after it, one trigger or step per line, so a reader that truncates loses                           
+ configs rather than keys; `--raw` emits the full API response; `--output                           
+ csv` emits the step list (one row per step).                                                       
                                                                                                     
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
 │ *    api_name      <str>  Automation api_name. [required]                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --output  -o      <str>  Output format: table (default), json, or csv.                           │
-│ --json                   Alias for --output json (summarised, no step configs).                  │
+│ --json                   Alias for --output json: top-level fields, an outline of every trigger  │
+│                          and step, then each one with its config block. Strings over 2,000       │
+│                          characters and filter-rule view_models print as '<N chars elided; kizen │
+│                          automations steps get <api_name> <key>>', and so do whole blocks, then  │
+│                          whole steps, when the read would pass 20,000 characters.                │
 │ --raw                    Emit full Kizen API response as JSON.                                   │
 │ --help                   Show this message and exit.                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -820,7 +872,7 @@
  List this business's enabled LLM models for call_llm/file_content_extraction/                      
  audio_transcription/condition llm_decision steps, with each provider's business_plugin_app_id. The 
  CLI fills a step's business_plugin_app_id from this list, so a spec needs only model_name — see    
- automation.md.                                                                                     
+ `kizen automations step-types show call_llm`.                                                      
                                                                                                     
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --output  -o      <str>  Output format: table (default), json, or csv.                           │
@@ -1347,7 +1399,7 @@
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
- Usage: automations update [OPTIONS]                                                                
+ Usage: automations update [OPTIONS] [api_name]                                                     
                                                                                                     
  Update an existing automation from a JSON AutomationDef (--spec-file or stdin).                    
                                                                                                     
@@ -1356,11 +1408,17 @@
  out keep their live values on steps that carry their `id`; see `kizen docs                         
  show automation`.                                                                                  
                                                                                                     
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   api_name      <str>  Automation api_name. Fills in a spec that leaves it out; must match one   │
+│                        that has it.                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --spec-file          <str>  Path to JSON AutomationDef. Default: read from stdin.                │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1411,6 +1469,7 @@
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
 │ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1445,6 +1504,7 @@
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
 │ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1476,7 +1536,10 @@
 │ *  --name              <str>  Category display name. [required]                                  │
 │    --dry-run                  Show the plan without applying.                                    │
 │    --yes       -y             Skip the y/N confirmation prompt.                                  │
-│    --json                     Emit JSON (plan with --dry-run, results otherwise).                │
+│    --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds    │
+│                               the server response's top-level values; `--full` gives the whole   │
+│                               body.                                                              │
+│    --full                     With --json, keep the whole server response in `raw`.              │
 │    --help                     Show this message and exit.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1491,7 +1554,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1507,7 +1572,9 @@
 │ *  --name             <str>  New display name. [required]                                        │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1612,7 +1679,9 @@
 │ *  --group            <str>  Permission group name or UUID (repeatable). [required]              │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1628,7 +1697,9 @@
 │ *  --role             <str>  Role name or UUID (repeatable). [required]                          │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1646,7 +1717,9 @@
 │                              [required]                                                          │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1670,7 +1743,10 @@
 │    --owner                <str>  Owning team member UUID (defaults to the API caller).           │
 │    --dry-run                     Show the plan without applying.                                 │
 │    --yes          -y             Skip the y/N confirmation prompt.                               │
-│    --json                        Emit JSON (plan with --dry-run, results otherwise).             │
+│    --json                        Emit JSON (plan with --dry-run, results otherwise). `raw` holds │
+│                                  the server response's top-level values; `--full` gives the      │
+│                                  whole body.                                                     │
+│    --full                        With --json, keep the whole server response in `raw`.           │
 │    --help                        Show this message and exit.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1688,7 +1764,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1737,7 +1815,10 @@
 │ --user                     <str>  UUID=LEVEL for a team member (repeatable). none removes it.    │
 │ --dry-run                         Show the plan without applying.                                │
 │ --yes      -y                     Skip the y/N confirmation prompt.                              │
-│ --json                            Emit JSON (plan with --dry-run, results otherwise).            │
+│ --json                            Emit JSON (plan with --dry-run, results otherwise). `raw`      │
+│                                   holds the server response's top-level values; `--full` gives   │
+│                                   the whole body.                                                │
+│ --full                            With --json, keep the whole server response in `raw`.          │
 │ --help                            Show this message and exit.                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1758,7 +1839,10 @@
 │ --owner                <str>  New owning team member UUID.                                       │
 │ --dry-run                     Show the plan without applying.                                    │
 │ --yes          -y             Skip the y/N confirmation prompt.                                  │
-│ --json                        Emit JSON (plan with --dry-run, results otherwise).                │
+│ --json                        Emit JSON (plan with --dry-run, results otherwise). `raw` holds    │
+│                               the server response's top-level values; `--full` gives the whole   │
+│                               body.                                                              │
+│ --full                        With --json, keep the whole server response in `raw`.              │
 │ --help                        Show this message and exit.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1793,7 +1877,9 @@
 │ --spec-file          <str>  Path to a JSON DashboardDef. Default: read from stdin.               │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1850,7 +1936,9 @@
 │ --api-name          <str>  api_name for the copy. Default: the server's '<api_name>_copy_N'.     │
 │ --dry-run                  Show the plan without applying.                                       │
 │ --yes       -y             Skip the y/N confirmation prompt.                                     │
-│ --json                     Emit JSON (plan with --dry-run, results otherwise).                   │
+│ --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds the   │
+│                            server response's top-level values; `--full` gives the whole body.    │
+│ --full                     With --json, keep the whole server response in `raw`.                 │
 │ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -1897,7 +1985,9 @@
 │ --spec-file          <str>  Path to a JSON DashboardDef. Default: read from stdin.               │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2034,6 +2124,9 @@
 │ --dry-run                               Show the plan without applying.                          │
 │ --yes                    -y             Skip the y/N confirmation prompt.                        │
 │ --json                                  Emit JSON (plan with --dry-run, results otherwise).      │
+│                                         `raw` holds the server response's top-level values;      │
+│                                         `--full` gives the whole body.                           │
+│ --full                                  With --json, keep the whole server response in `raw`.    │
 │ --help                                  Show this message and exit.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2051,7 +2144,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2079,7 +2174,9 @@
 │ --option           <str>  Option label to add (repeatable).                                      │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2101,7 +2198,9 @@
 │                            (name/code/UUID) first.                                               │
 │ --dry-run                  Show the plan without applying.                                       │
 │ --yes       -y             Skip the y/N confirmation prompt.                                     │
-│ --json                     Emit JSON (plan with --dry-run, results otherwise).                   │
+│ --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds the   │
+│                            server response's top-level values; `--full` gives the whole body.    │
+│ --full                     With --json, keep the whole server response in `raw`.                 │
 │ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2123,7 +2222,10 @@
 │ --category                      <str>  Move to a different category (display name).              │
 │ --dry-run                              Show the plan without applying.                           │
 │ --yes          -y                      Skip the y/N confirmation prompt.                         │
-│ --json                                 Emit JSON (plan with --dry-run, results otherwise).       │
+│ --json                                 Emit JSON (plan with --dry-run, results otherwise). `raw` │
+│                                        holds the server response's top-level values; `--full`    │
+│                                        gives the whole body.                                     │
+│ --full                                 With --json, keep the whole server response in `raw`.     │
 │ --help                                 Show this message and exit.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2184,7 +2286,10 @@
 │    --owner                <str>  Owning team member UUID (defaults to the API caller).           │
 │    --dry-run                     Show the plan without applying.                                 │
 │    --yes          -y             Skip the y/N confirmation prompt.                               │
-│    --json                        Emit JSON (plan with --dry-run, results otherwise).             │
+│    --json                        Emit JSON (plan with --dry-run, results otherwise). `raw` holds │
+│                                  the server response's top-level values; `--full` gives the      │
+│                                  whole body.                                                     │
+│    --full                        With --json, keep the whole server response in `raw`.           │
 │    --help                        Show this message and exit.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2202,7 +2307,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2250,7 +2357,10 @@
 │ --owner                         <str>  New owning team member UUID.                              │
 │ --dry-run                              Show the plan without applying.                           │
 │ --yes          -y                      Skip the y/N confirmation prompt.                         │
-│ --json                                 Emit JSON (plan with --dry-run, results otherwise).       │
+│ --json                                 Emit JSON (plan with --dry-run, results otherwise). `raw` │
+│                                        holds the server response's top-level values; `--full`    │
+│                                        gives the whole body.                                     │
+│ --full                                 With --json, keep the whole server response in `raw`.     │
 │ --help                                 Show this message and exit.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2321,7 +2431,10 @@
 │                                  stdin to read from stdin.                                       │
 │ --dry-run                        Show the plan without applying.                                 │
 │ --yes             -y             Skip the y/N confirmation prompt.                               │
-│ --json                           Emit JSON (plan with --dry-run, results otherwise).             │
+│ --json                           Emit JSON (plan with --dry-run, results otherwise). `raw` holds │
+│                                  the server response's top-level values; `--full` gives the      │
+│                                  whole body.                                                     │
+│ --full                           With --json, keep the whole server response in `raw`.           │
 │ --help                           Show this message and exit.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2338,7 +2451,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2353,7 +2468,9 @@
 │ --name             <str>  Name for the copy. Default: the server's '<name> (copy #N)'.           │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2395,7 +2512,10 @@
 │                                       with a "fields" list). Omit with stdin to read from stdin. │
 │ --dry-run                             Show the plan without applying.                            │
 │ --yes                  -y             Skip the y/N confirmation prompt.                          │
-│ --json                                Emit JSON (plan with --dry-run, results otherwise).        │
+│ --json                                Emit JSON (plan with --dry-run, results otherwise). `raw`  │
+│                                       holds the server response's top-level values; `--full`     │
+│                                       gives the whole body.                                      │
+│ --full                                With --json, keep the whole server response in `raw`.      │
 │ --help                                Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2413,7 +2533,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2454,7 +2576,9 @@
 │ --option           <str>  Option label to add (repeatable).                                      │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2472,7 +2596,9 @@
 │ --remap-to          <str>  Move records using the removed option onto this option first.         │
 │ --dry-run                  Show the plan without applying.                                       │
 │ --yes       -y             Skip the y/N confirmation prompt.                                     │
-│ --json                     Emit JSON (plan with --dry-run, results otherwise).                   │
+│ --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds the   │
+│                            server response's top-level values; `--full` gives the whole body.    │
+│ --full                     With --json, keep the whole server response in `raw`.                 │
 │ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2494,6 +2620,9 @@
 │ --dry-run                               Show the plan without applying.                          │
 │ --yes          -y                       Skip the y/N confirmation prompt.                        │
 │ --json                                  Emit JSON (plan with --dry-run, results otherwise).      │
+│                                         `raw` holds the server response's top-level values;      │
+│                                         `--full` gives the whole body.                           │
+│ --full                                  With --json, keep the whole server response in `raw`.    │
 │ --help                                  Show this message and exit.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2539,7 +2668,9 @@
 │ --spec-file          <str>  Path to a JSON page spec. Omit with stdin to read from stdin.        │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2567,7 +2698,11 @@
 │ --dry-run                                               Show the plan without applying.          │
 │ --yes                -y                                 Skip the y/N confirmation prompt.        │
 │ --json                                                  Emit JSON (plan with --dry-run, results  │
-│                                                         otherwise).                              │
+│                                                         otherwise). `raw` holds the server       │
+│                                                         response's top-level values; `--full`    │
+│                                                         gives the whole body.                    │
+│ --full                                                  With --json, keep the whole server       │
+│                                                         response in `raw`.                       │
 │ --help                                                  Show this message and exit.              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2591,8 +2726,8 @@
 │ --profile,--env    -p,-e      <str>  Profile name for this env (e.g. acme-sandbox). Prompts if   │
 │                                      omitted.                                                    │
 │ --api-key                     <str>  API key (else prompts). [env var: KIZEN_API_KEY]            │
-│ --business-id                 <str>  Business id (else prompts). [env var: KIZEN_BUSINESS_ID]    │
 │ --user-id                     <str>  User id (else prompts). [env var: KIZEN_USER_ID]            │
+│ --business-id                 <str>  Business id (else prompts). [env var: KIZEN_BUSINESS_ID]    │
 │ --base-url                    <str>  Kizen environment: a name (go, fmo, staging, integration)   │
 │                                      or a full URL for self-hosted/one-off setups. Prompts if    │
 │                                      omitted.                                                    │
@@ -2659,7 +2794,9 @@
 │ --spec-file          <str>  Path to a JSON LayoutDef. Default: read from stdin.                  │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2697,7 +2834,9 @@
 │ --spec-file          <str>  Path to a JSON MCPServerDef. Default: read from stdin.               │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2714,7 +2853,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2801,7 +2942,9 @@
 │ --spec-file          <str>  Path to a JSON MCPServerDef. Default: read from stdin.               │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2859,7 +3002,10 @@
 │                               [required]                                                         │
 │    --dry-run                  Show the plan without applying.                                    │
 │    --yes       -y             Skip the y/N confirmation prompt.                                  │
-│    --json                     Emit JSON (plan with --dry-run, results otherwise).                │
+│    --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds    │
+│                               the server response's top-level values; `--full` gives the whole   │
+│                               body.                                                              │
+│    --full                     With --json, keep the whole server response in `raw`.              │
 │    --help                     Show this message and exit.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2899,7 +3045,9 @@
 │ *  --name             <str>  Name for the copy. [required]                                       │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2946,7 +3094,9 @@
 │ --spec-file          <str>  Path to a JSON email-template spec. Default: read from stdin.        │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -2964,7 +3114,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3030,7 +3182,10 @@
 │                                   --name/--subject/--craft-json-file/--content-file.             │
 │ --dry-run                         Show the plan without applying.                                │
 │ --yes              -y             Skip the y/N confirmation prompt.                              │
-│ --json                            Emit JSON (plan with --dry-run, results otherwise).            │
+│ --json                            Emit JSON (plan with --dry-run, results otherwise). `raw`      │
+│                                   holds the server response's top-level values; `--full` gives   │
+│                                   the whole body.                                                │
+│ --full                            With --json, keep the whole server response in `raw`.          │
 │ --help                            Show this message and exit.                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3082,7 +3237,10 @@
 │    --pipeline                    Shorthand for --object-type pipeline.                           │
 │    --dry-run                     Show the plan without applying.                                 │
 │    --yes          -y             Skip the y/N confirmation prompt.                               │
-│    --json                        Emit JSON (plan with --dry-run, results otherwise).             │
+│    --json                        Emit JSON (plan with --dry-run, results otherwise). `raw` holds │
+│                                  the server response's top-level values; `--full` gives the      │
+│                                  whole body.                                                     │
+│    --full                        With --json, keep the whole server response in `raw`.           │
 │    --help                        Show this message and exit.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3096,7 +3254,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3157,7 +3317,9 @@
 │    --order            <int>  Position among stages (defaults to last).                           │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3187,7 +3349,9 @@
 │                              [required]                                                          │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3206,7 +3370,9 @@
 │ --order            <int>  New position among stages.                                             │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3226,7 +3392,11 @@
 │ --dry-run                                             Show the plan without applying.            │
 │ --yes              -y                                 Skip the y/N confirmation prompt.          │
 │ --json                                                Emit JSON (plan with --dry-run, results    │
-│                                                       otherwise).                                │
+│                                                       otherwise). `raw` holds the server         │
+│                                                       response's top-level values; `--full`      │
+│                                                       gives the whole body.                      │
+│ --full                                                With --json, keep the whole server         │
+│                                                       response in `raw`.                         │
 │ --help                                                Show this message and exit.                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3280,7 +3450,10 @@
 │                                    (object/field/section).                                       │
 │    --dry-run                       Show the plan without applying.                               │
 │    --yes            -y             Skip the y/N confirmation prompt.                             │
-│    --json                          Emit JSON (plan with --dry-run, results otherwise).           │
+│    --json                          Emit JSON (plan with --dry-run, results otherwise). `raw`     │
+│                                    holds the server response's top-level values; `--full` gives  │
+│                                    the whole body.                                               │
+│    --full                          With --json, keep the whole server response in `raw`.         │
 │    --help                          Show this message and exit.                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3297,7 +3470,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3317,7 +3492,10 @@
 │                                    [required]                                                    │
 │    --dry-run                       Show the plan without applying.                               │
 │    --yes            -y             Skip the y/N confirmation prompt.                             │
-│    --json                          Emit JSON (plan with --dry-run, results otherwise).           │
+│    --json                          Emit JSON (plan with --dry-run, results otherwise). `raw`     │
+│                                    holds the server response's top-level values; `--full` gives  │
+│                                    the whole body.                                               │
+│    --full                          With --json, keep the whole server response in `raw`.         │
 │    --help                          Show this message and exit.                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3391,7 +3569,9 @@
 │ *  --role             <str>  Role name or UUID (repeatable). [required]                          │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3409,7 +3589,9 @@
 │                              [required]                                                          │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3433,7 +3615,9 @@
 │    --owner            <str>  Owning team member UUID (defaults to the API caller).               │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3451,7 +3635,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3500,7 +3686,10 @@
 │ --user                     <str>  UUID=LEVEL for a team member (repeatable). none removes it.    │
 │ --dry-run                         Show the plan without applying.                                │
 │ --yes      -y                     Skip the y/N confirmation prompt.                              │
-│ --json                            Emit JSON (plan with --dry-run, results otherwise).            │
+│ --json                            Emit JSON (plan with --dry-run, results otherwise). `raw`      │
+│                                   holds the server response's top-level values; `--full` gives   │
+│                                   the whole body.                                                │
+│ --full                            With --json, keep the whole server response in `raw`.          │
 │ --help                            Show this message and exit.                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3522,7 +3711,10 @@
 │ --owner                       <str>  New owning team member UUID.                                │
 │ --dry-run                            Show the plan without applying.                             │
 │ --yes      -y                        Skip the y/N confirmation prompt.                           │
-│ --json                               Emit JSON (plan with --dry-run, results otherwise).         │
+│ --json                               Emit JSON (plan with --dry-run, results otherwise). `raw`   │
+│                                      holds the server response's top-level values; `--full`      │
+│                                      gives the whole body.                                       │
+│ --full                               With --json, keep the whole server response in `raw`.       │
 │ --help                               Show this message and exit.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3568,7 +3760,9 @@
 │                             (or stdin).                                                          │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3593,7 +3787,9 @@
 │                             stdin).                                                              │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3667,7 +3863,10 @@
 │ --timeout             <float>  Seconds to wait for the import job to finish. [default: 900.0]    │
 │ --dry-run                      Show the plan without applying.                                   │
 │ --yes         -y               Skip the y/N confirmation prompt.                                 │
-│ --json                         Emit JSON (plan with --dry-run, results otherwise).               │
+│ --json                         Emit JSON (plan with --dry-run, results otherwise). `raw` holds   │
+│                                the server response's top-level values; `--full` gives the whole  │
+│                                body.                                                             │
+│ --full                         With --json, keep the whole server response in `raw`.             │
 │ --help                         Show this message and exit.                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3718,7 +3917,9 @@
 │ *  --stage            <str>  Target stage name or UUID. [required]                               │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3745,8 +3946,8 @@
  Wraps the bulk-change-field-value endpoint — a single request instead of                           
  N per-record PATCHes. Targets an explicit list of record UUIDs; filtering                          
  a large record set to build that list first is `records list --filter`'s                           
- job (there's no server-side bulk-by-filter wired up here yet — see                                 
- `kizen docs show automation`).                                                                     
+ job (there's no server-side bulk-by-filter wired up here yet; an automation                        
+ can act on every matching record: `kizen docs show automation-patterns`).                          
                                                                                                     
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
 │ *    object_api_name      <str>  Object api_name. [required]                                     │
@@ -3761,7 +3962,9 @@
 │                              [default: overwrite]                                                │
 │ --dry-run                    Show the plan without applying.                                     │
 │ --yes         -y             Skip the y/N confirmation prompt.                                   │
-│ --json                       Emit JSON (plan with --dry-run, results otherwise).                 │
+│ --json                       Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│ --full                       With --json, keep the whole server response in `raw`.               │
 │ --help                       Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3779,7 +3982,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3800,7 +4005,9 @@
 │                             update (or stdin).                                                   │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3832,7 +4039,10 @@
 │                                      overwrite.                                                  │
 │ --dry-run                            Show the plan without applying.                             │
 │ --yes                 -y             Skip the y/N confirmation prompt.                           │
-│ --json                               Emit JSON (plan with --dry-run, results otherwise).         │
+│ --json                               Emit JSON (plan with --dry-run, results otherwise). `raw`   │
+│                                      holds the server response's top-level values; `--full`      │
+│                                      gives the whole body.                                       │
+│ --full                               With --json, keep the whole server response in `raw`.       │
 │ --help                               Show this message and exit.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3869,6 +4079,10 @@
 │    --dry-run                                Show the plan without applying.                      │
 │    --yes         -y                         Skip the y/N confirmation prompt.                    │
 │    --json                                   Emit JSON (plan with --dry-run, results otherwise).  │
+│                                             `raw` holds the server response's top-level values;  │
+│                                             `--full` gives the whole body.                       │
+│    --full                                   With --json, keep the whole server response in       │
+│                                             `raw`.                                               │
 │    --help                                   Show this message and exit.                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3882,7 +4096,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3924,7 +4140,10 @@
 │ --default      --no-default           Toggle default-for-new-users.                              │
 │ --dry-run                             Show the plan without applying.                            │
 │ --yes      -y                         Skip the y/N confirmation prompt.                          │
-│ --json                                Emit JSON (plan with --dry-run, results otherwise).        │
+│ --json                                Emit JSON (plan with --dry-run, results otherwise). `raw`  │
+│                                       holds the server response's top-level values; `--full`     │
+│                                       gives the whole body.                                      │
+│ --full                                With --json, keep the whole server response in `raw`.      │
 │ --help                                Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3973,7 +4192,9 @@
 │                              creates the account disabled.                                       │
 │    --dry-run                 Show the plan without applying.                                     │
 │    --yes      -y             Skip the y/N confirmation prompt.                                   │
-│    --json                    Emit JSON (plan with --dry-run, results otherwise).                 │
+│    --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the │
+│                              server response's top-level values; `--full` gives the whole body.  │
+│    --full                    With --json, keep the whole server response in `raw`.               │
 │    --help                    Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -3990,7 +4211,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4059,7 +4282,10 @@
 │ --clear-groups                 Remove every permission group; Kizen disables the account.        │
 │ --dry-run                      Show the plan without applying.                                   │
 │ --yes           -y             Skip the y/N confirmation prompt.                                 │
-│ --json                         Emit JSON (plan with --dry-run, results otherwise).               │
+│ --json                         Emit JSON (plan with --dry-run, results otherwise). `raw` holds   │
+│                                the server response's top-level values; `--full` gives the whole  │
+│                                body.                                                             │
+│ --full                         With --json, keep the whole server response in `raw`.             │
 │ --help                         Show this message and exit.                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4084,6 +4310,7 @@
 │ generate-sample    Run the draft server-side to generate its output sample.                      │
 │ suggest-variables  Ask Kizen to infer execution variables from the reference file's columns.     │
 │ configure-flow     Save a connector's execution variables and load steps from a spec file.       │
+│ set-sql-params     Set or remove the connector's SQL parameters.                                 │
 │ webhook-sample     Write the reference CSV a webhook connector's template generator needs.       │
 │ send-webhook       Fire a connector's real inbound webhook. This writes records.                 │
 │ activate           Flip a connector to `operational` so live runs actually execute.              │
@@ -4122,7 +4349,8 @@
  status, but a live run of a connector that isn't `operational` sits in                             
  `queued` indefinitely with no error — which is why this is its own command.                        
  The server refuses to activate without execution variables and fully                               
- configured load steps.                                                                             
+ configured load steps. Like the UI's toggle, the preview warns when live                           
+ executions are queued, since they resume once the connector is active.                             
                                                                                                     
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
 │ *    connector      <str>  Connector UUID or api_name. [required]                                │
@@ -4609,6 +4837,28 @@
 │    --help                                        Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
+ Usage: smart-connectors set-sql-params [OPTIONS] {connector}                                       
+                                                                                                    
+ Set or remove the connector's SQL parameters.                                                      
+                                                                                                    
+ These are the name/value pairs its script reads from `meta.parameters`.                            
+                                                                                                    
+ Saved on the connector, not the script: no publish is needed, and the next                         
+ run reads the new values. Like the UI, a change to an active connector also                        
+ sets it inactive. Run `activate` afterwards.                                                       
+                                                                                                    
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    connector      <str>  Connector UUID or api_name. [required]                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --param            <str>  name=value to set. Repeatable. Names not given keep their value.       │
+│ --unset            <str>  Name of a parameter to remove. Repeatable.                             │
+│ --dry-run                 Show the change without applying.                                      │
+│ --yes      -y             Skip the confirmation prompt.                                          │
+│ --json                    Emit JSON.                                                             │
+│ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                    
  Usage: smart-connectors start-flow [OPTIONS] {connector}                                           
                                                                                                     
  Queue an execution of the connector (dry run unless --write-records).                              
@@ -4711,7 +4961,10 @@
 │                                  stdin to read from stdin.                                       │
 │ --dry-run                        Show the plan without applying.                                 │
 │ --yes             -y             Skip the y/N confirmation prompt.                               │
-│ --json                           Emit JSON (plan with --dry-run, results otherwise).             │
+│ --json                           Emit JSON (plan with --dry-run, results otherwise). `raw` holds │
+│                                  the server response's top-level values; `--full` gives the      │
+│                                  whole body.                                                     │
+│ --full                           With --json, keep the whole server response in `raw`.           │
 │ --help                           Show this message and exit.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4728,7 +4981,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4743,7 +4998,9 @@
 │ --name             <str>  Name for the copy. Default: the server's '<name> (copy #N)'.           │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4785,7 +5042,10 @@
 │                                       with a "fields" list). Omit with stdin to read from stdin. │
 │ --dry-run                             Show the plan without applying.                            │
 │ --yes                  -y             Skip the y/N confirmation prompt.                          │
-│ --json                                Emit JSON (plan with --dry-run, results otherwise).        │
+│ --json                                Emit JSON (plan with --dry-run, results otherwise). `raw`  │
+│                                       holds the server response's top-level values; `--full`     │
+│                                       gives the whole body.                                      │
+│ --full                                With --json, keep the whole server response in `raw`.      │
 │ --help                                Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4803,7 +5063,9 @@
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
-│ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --json               Emit JSON (plan with --dry-run, results otherwise). `raw` holds the server  │
+│                      response's top-level values; `--full` gives the whole body.                 │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4844,7 +5106,9 @@
 │ --option           <str>  Option label to add (repeatable).                                      │
 │ --dry-run                 Show the plan without applying.                                        │
 │ --yes      -y             Skip the y/N confirmation prompt.                                      │
-│ --json                    Emit JSON (plan with --dry-run, results otherwise).                    │
+│ --json                    Emit JSON (plan with --dry-run, results otherwise). `raw` holds the    │
+│                           server response's top-level values; `--full` gives the whole body.     │
+│ --full                    With --json, keep the whole server response in `raw`.                  │
 │ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4862,7 +5126,9 @@
 │ --remap-to          <str>  Move records using the removed option onto this option first.         │
 │ --dry-run                  Show the plan without applying.                                       │
 │ --yes       -y             Skip the y/N confirmation prompt.                                     │
-│ --json                     Emit JSON (plan with --dry-run, results otherwise).                   │
+│ --json                     Emit JSON (plan with --dry-run, results otherwise). `raw` holds the   │
+│                            server response's top-level values; `--full` gives the whole body.    │
+│ --full                     With --json, keep the whole server response in `raw`.                 │
 │ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4884,6 +5150,9 @@
 │ --dry-run                               Show the plan without applying.                          │
 │ --yes          -y                       Skip the y/N confirmation prompt.                        │
 │ --json                                  Emit JSON (plan with --dry-run, results otherwise).      │
+│                                         `raw` holds the server response's top-level values;      │
+│                                         `--full` gives the whole body.                           │
+│ --full                                  With --json, keep the whole server response in `raw`.    │
 │ --help                                  Show this message and exit.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4929,7 +5198,9 @@
 │ --spec-file          <str>  Path to a JSON page spec. Omit with stdin to read from stdin.        │
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
-│ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --json                      Emit JSON (plan with --dry-run, results otherwise). `raw` holds the  │
+│                             server response's top-level values; `--full` gives the whole body.   │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -4957,7 +5228,11 @@
 │ --dry-run                                               Show the plan without applying.          │
 │ --yes                -y                                 Skip the y/N confirmation prompt.        │
 │ --json                                                  Emit JSON (plan with --dry-run, results  │
-│                                                         otherwise).                              │
+│                                                         otherwise). `raw` holds the server       │
+│                                                         response's top-level values; `--full`    │
+│                                                         gives the whole body.                    │
+│ --full                                                  With --json, keep the whole server       │
+│                                                         response in `raw`.                       │
 │ --help                                                  Show this message and exit.              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -5026,7 +5301,10 @@
 │ --remove-role          <str>  Role to remove (name or UUID, repeatable).                         │
 │ --dry-run                     Show the plan without applying.                                    │
 │ --yes          -y             Skip the y/N confirmation prompt.                                  │
-│ --json                        Emit JSON (plan with --dry-run, results otherwise).                │
+│ --json                        Emit JSON (plan with --dry-run, results otherwise). `raw` holds    │
+│                               the server response's top-level values; `--full` gives the whole   │
+│                               body.                                                              │
+│ --full                        With --json, keep the whole server response in `raw`.              │
 │ --help                        Show this message and exit.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -5060,6 +5338,7 @@
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
 │ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -5077,6 +5356,7 @@
 │ --dry-run            Show the plan without applying.                                             │
 │ --yes      -y        Skip the y/N confirmation prompt.                                           │
 │ --json               Emit JSON (plan with --dry-run, results otherwise).                         │
+│ --full               With --json, keep the whole server response in `raw`.                       │
 │ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -5132,6 +5412,7 @@
 │ --dry-run                   Show the plan without applying.                                      │
 │ --yes        -y             Skip the y/N confirmation prompt.                                    │
 │ --json                      Emit JSON (plan with --dry-run, results otherwise).                  │
+│ --full                      With --json, keep the whole server response in `raw`.                │
 │ --help                      Show this message and exit.                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                     
@@ -5889,6 +6170,9 @@
 
 
 ===== smart-connectors set-input =====
+
+
+===== smart-connectors set-sql-params =====
 
 
 ===== smart-connectors start-flow =====
