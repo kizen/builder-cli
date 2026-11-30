@@ -449,23 +449,37 @@ def list_subfolders(identifier: str) -> list[dict[str, Any]]:
         return auto_api.list_subfolders(client, match["id"])
 
 
-def check_step_spec(step: dict[str, Any], payload: dict[str, Any]) -> list[str]:
+def check_step_spec(
+    step: dict[str, Any],
+    payload: dict[str, Any],
+    target_object: str | None,
+    live_step: dict[str, Any] | None = None,
+) -> list[str]:
     """Run ``automations create``'s per-step checks on a step for ``steps
-    add``/``edit``, against the variables the live automation declares.
-    Raises `SpecProblems` listing every error; returns the warnings as
-    lines for the report."""
+    add``/``edit``, against the variables the live automation declares and
+    its object's api_name. For an edit, ``live_step`` is the step being
+    edited: a wrong merge-field form the edit brings in is an error even
+    though the step has an id. Raises `SpecProblems` listing every error;
+    returns the warnings as lines for the report."""
     from kizen_builder.tools.automation_check import (
         block_rule_errors,
         check_step,
         declared_variables,
+        merge_fields_against_live,
     )
     from kizen_builder.tools.findings import SpecProblems
 
+    is_global = payload.get("type") == "global"
     errors, warnings = check_step(
         step,
         declared_variables(payload["steps"]),
-        is_global=payload.get("type") == "global",
+        is_global=is_global,
+        target_object=target_object,
     )
+    if live_step is not None:
+        errors, warnings = merge_fields_against_live(
+            errors, warnings, step, live_step, None if is_global else target_object
+        )
     errors += block_rule_errors(step)
     if errors:
         raise SpecProblems(errors, warnings)
@@ -611,13 +625,13 @@ def normalize_step_patch(
     idempotent on wire shapes (enforced by
     `test_builders_rebuild_wire_blocks_unchanged`). A block key the builder
     doesn't read is refused, and an initialize_variable's `variable` must pass
-    `AutomationVariableConfig`. The patched block then gets the same checks
-    `automations create`/`update` and `steps add` apply
-    (`_resolve_llm_plugin_app`, `_built_block_problem`). A `stop_execution`
-    block keeps the live step's `action` and `notify` where it leaves them
-    out, and gets `stop_and_complete` when neither has an action. An
-    initialize_variable keeps the live `is_return_variable`; a patch that
-    changes it is refused.
+    `AutomationVariableConfig`. The patched block then gets the same HTML
+    sides and checks `automations create`/`update` and `steps add` apply
+    (`_render_text_html`, `_resolve_llm_plugin_app`, `_built_block_problem`).
+    A `stop_execution` block keeps the live step's `action` and `notify`
+    where it leaves them out, and gets `stop_and_complete` when neither has
+    an action. An initialize_variable keeps the live `is_return_variable`; a
+    patch that changes it is refused.
     """
     from pydantic import ValidationError
     from pydantic_core import InitErrorDetails
@@ -631,6 +645,7 @@ def normalize_step_patch(
         _block_field_for,
         _built_block_problem,
         _reject_unhonoured_keys,
+        _render_text_html,
         _resolve_goal_trigger_stages,
         _resolve_llm_plugin_app,
     )
@@ -682,6 +697,7 @@ def normalize_step_patch(
         try:
             block = _resolve_goal_trigger_stages(step_type, patch[cfg_key], auto, ctx)
             built = builder(dict(block), auto, ctx)
+            _render_text_html(step_type, built, auto, ctx)
         except (PlanError, VariableReferenceError) as e:
             raise PlanError(f"step '{key}': {e}") from e
         if step_type == "stop_execution":
