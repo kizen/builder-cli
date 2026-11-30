@@ -158,8 +158,20 @@ class VariableSourceConfig(BaseModel):
     field_id: str | None = Field(
         default=None, description="The field's UUID, sent as `field`."
     )
-    value: Any = None
-    variable: str | None = None
+    value: Any = Field(
+        default=None,
+        description=(
+            "On a string static source the CLI writes the `value_html` the "
+            "builder's editor reads."
+        ),
+    )
+    variable: str | None = Field(
+        default=None,
+        description=(
+            "The variable this source reads, by name: a `variable` source's "
+            "value, or a `record_variable_field` source's record."
+        ),
+    )
 
     @field_validator("source_subtype")
     @classmethod

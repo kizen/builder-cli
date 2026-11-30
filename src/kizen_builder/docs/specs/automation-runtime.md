@@ -44,7 +44,8 @@ view --wait` below, and so are the exit codes (`completed` → 0,
 
 ## Watching a run
 
-CLI: `kizen automations runs list <api_name>`, and
+CLI: `kizen automations runs list <api_name>` (newest first; `--limit N`
+pages until it has N runs, and `--limit 0` returns every run), and
 `runs view <exec_uuid>` (`--no-steps` for the summary half only, `--wait` to
 block until the run finishes). `runs logs <exec_uuid>` prints each step's
 `detailed_log` — see below.

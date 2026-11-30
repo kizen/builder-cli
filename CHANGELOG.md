@@ -16,6 +16,10 @@ called out explicitly under **Changed** or **Removed**.
 
 ### Added
 
+- **Variable steps can read a field from a record variable**
+  (`source_subtype: record_variable_field`); see
+  `kizen automations step-types show initialize_variable`.
+
 - **`kizen business-variables list|set|delete`** reads and writes business
   variables, the values merge fields use as `{{ business_variable.<api_name> }}`.
   `set` creates a variable or changes its value or name, and leaves the
@@ -187,6 +191,29 @@ called out explicitly under **Changed** or **Removed**.
 
 ### Fixed
 
+- **A CLI-built Initialize/Update Variable step with a text value no longer
+  opens blank in Kizen's builder**, and saving it there no longer wipes the
+  value. Condition LLM prompts, activity notes and new-record names also open
+  with their merge fields shown, and editing a prompt in a spec from
+  `automations get` (or a webhook header's value) no longer leaves the
+  builder showing the old text.
+
+- **`automations create`/`update` and `steps add`/`edit` refuse a merge field
+  that names the trigger record the way another step does**, such as
+  `{{ entity_record.name }}` in a `call_llm` prompt (which fails the step at
+  run time), and print the form that step takes. A wrong form an existing
+  step already carries live gets a warning instead.
+
+- **`automations diff` no longer reports `value_html: ''` on
+  `initialize_variable` sources.**
+
+- **A field reference or merge field on an object that doesn't exist fails the
+  dry run with the step and the reference.** It used to print only *"HTTP 404:
+  No CustomObject matches the given query."* A merge-field namespace used as a
+  `field_ref`, such as `custom_objects.email` or `entity_record.email`, is
+  called out as one, with the api_name form to use instead
+  (`client_client.email`).
+
 - **Automations with a Create Related Record step can be updated, shown,
   diffed and round-tripped again.** Since Kizen's 2026-11-23 release the CLI
   refused them, and it refused AI steps with a fallback model set. It now
@@ -200,6 +227,11 @@ called out explicitly under **Changed** or **Removed**.
   when it ran. The CLI now always sends `image` (`audio` for
   `audio_transcription`), refuses any other value, and rewrites a `doc` step on
   any write to its automation (`automations diff` shows the change).
+
+- **`automations runs list --limit` returns more than 100 runs.** It used to
+  stop silently at 100. It now pages until it has `--limit` runs, and `-n 0`
+  returns every run. A negative `--limit` is now an error instead of returning
+  25 runs.
 
 - **Automations with a plugin step pinned to a preview can be edited.** The
   CLI used to refuse them. `automations update` now keeps the step's
