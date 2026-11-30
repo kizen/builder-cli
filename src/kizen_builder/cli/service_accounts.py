@@ -15,12 +15,15 @@ from kizen_builder import output as out
 from kizen_builder.api.client import KizenClient
 from kizen_builder.cli._mutations import _run_mutation
 from kizen_builder.cli._shared import (
+    FULL_OPTION,
     JSON_OPTION,
+    MUTATION_JSON_OPTION,
     OUTPUT_OPTION,
     app,
     cli_errors,
     console,
     err_console,
+    limit_option,
 )
 from kizen_builder.cli.permissions import _resolve_group_id
 from kizen_builder.config import load_env_config
@@ -41,9 +44,6 @@ app.add_typer(sa_app, name="service-accounts")
 _REF_HELP = "Service account name, api_name or UUID."
 _DRY_RUN = typer.Option(False, "--dry-run", help="Show the plan without applying.")
 _YES = typer.Option(False, "--yes", "-y", help="Skip the y/N confirmation prompt.")
-_JSON_WRITE = typer.Option(
-    False, "--json", help="Emit JSON (plan with --dry-run, results otherwise)."
-)
 
 
 def _resolve_id(ref: str) -> str:
@@ -152,14 +152,14 @@ def sa_get(
 @sa_app.command("history", epilog=_EPILOG)
 def sa_history(
     account: str = typer.Argument(..., help=_REF_HELP),
-    limit: int = typer.Option(25, "--limit", "-n", help="Max events to return."),
+    limit: int = limit_option(25, "events"),
     output: str = OUTPUT_OPTION,
     json_out: bool = JSON_OPTION,
 ) -> None:
     """Show a service account's history events."""
     fmt = out.resolve_format(output, json_out)
     with cli_errors(LookupError):
-        events = sa_tools.list_service_account_history(account, limit=limit)
+        events = sa_tools.list_service_account_history(account, limit=limit or None)
 
     def by(e: dict[str, Any]) -> str:
         who = e.get("initiator") or {}
@@ -212,7 +212,8 @@ def sa_create(
     ),
     dry_run: bool = _DRY_RUN,
     yes: bool = _YES,
-    json_out: bool = _JSON_WRITE,
+    json_out: bool = MUTATION_JSON_OPTION,
+    full: bool = FULL_OPTION,
 ) -> None:
     """Create an integration service account. Its API key is never shown."""
     group_ids = [_resolve_group_id(g) for g in (group or [])]
@@ -221,6 +222,7 @@ def sa_create(
         dry_run=dry_run,
         yes=yes,
         json_out=json_out,
+        full=full,
     )
 
 
@@ -245,7 +247,8 @@ def sa_update(
     ),
     dry_run: bool = _DRY_RUN,
     yes: bool = _YES,
-    json_out: bool = _JSON_WRITE,
+    json_out: bool = MUTATION_JSON_OPTION,
+    full: bool = FULL_OPTION,
 ) -> None:
     """Update an integration service account. Only the flags you pass change."""
     if group and clear_groups:
@@ -266,6 +269,7 @@ def sa_update(
         dry_run=dry_run,
         yes=yes,
         json_out=json_out,
+        full=full,
     )
 
 
@@ -274,7 +278,8 @@ def sa_delete(
     account: str = typer.Argument(..., help=_REF_HELP),
     dry_run: bool = _DRY_RUN,
     yes: bool = _YES,
-    json_out: bool = _JSON_WRITE,
+    json_out: bool = MUTATION_JSON_OPTION,
+    full: bool = FULL_OPTION,
 ) -> None:
     """Delete (archive) an integration service account. This is permanent."""
     account_id = _resolve_id(account)
@@ -283,4 +288,5 @@ def sa_delete(
         dry_run=dry_run,
         yes=yes,
         json_out=json_out,
+        full=full,
     )

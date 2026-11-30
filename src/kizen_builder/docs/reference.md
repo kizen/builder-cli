@@ -15,6 +15,7 @@ the wire formats, endpoints, and confirmed quirks together.
 | Custom fields, relationship fields, options | `field` |
 | Records (CRUD, bulk, upsert, set-field) | `records` |
 | An automation's definition | `automation` |
+| Worked multi-step automations | `automation-patterns` |
 | One step of an existing automation | `automation-step` |
 | Starting / watching / controlling a run | `automation-runtime` |
 | The Python inside a `code_step` | `code-steps` |
@@ -35,6 +36,8 @@ the wire formats, endpoints, and confirmed quirks together.
 | Files: upload, reference, download | `files` |
 | Filters — one DSL, six surfaces | `filters` |
 | One build across surfaces, start to finish | `examples` |
+| Profiles, credentials, app-builder variables | `environments` |
+| Checking what a write looks like on screen | `verifying` |
 
 `kizen docs list` is the live version of this table. Command **syntax** is
 always `kizen <group> <cmd> --help`; how to *operate* an environment is
@@ -51,8 +54,11 @@ values: a bare scalar on write, often `{value: …}` on read.
 **This is a strong prior, not a law.** Several fields genuinely want an
 `{"id"|"name": …}` object on write, and sending a bare string 400s or 500s —
 `search_records`'s `custom_object`/`filter_groups`/`destination_variable` and
-`schedule_activity`'s `assigned_to.variable` are the confirmed cases. Others
-want the *flat* form where a read is nested (`association_configs`). When wiring
+`schedule_activity`'s `assigned_to.variable` are the confirmed cases
+(`find_single_record` takes the same objects for `custom_object` and
+`filter_groups`). Others want the *flat* form where a read is nested
+(`association_configs`), and `find_single_record`'s `sort_field` is a bare UUID
+on write but expanded on read, like most references. When wiring
 anything new, check the schema first.
 
 ### `GET /api/docs/schema` is the authority
@@ -95,6 +101,18 @@ deprecated.
 Several endpoints register only the slashless path and 404 with an HTML page if
 you add one — automation executions and dashboards among them. Don't add
 trailing slashes anywhere.
+
+### Piped JSON drops empty keys
+
+Piped JSON is indented by one space. Summaries, meaning `get`/`list`-style
+reads and apply results, also leave out keys whose value is `null`, `""`, `[]`
+or `{}` (jq reads a missing key as `null`). So a cleared field and a field
+the response never had look the same there; to check that a write cleared a
+field, read it with `KIZEN_OUTPUT=terminal`. Everything else keeps every key:
+`--raw`, plans and payloads, reads you edit and send back (`automations show`,
+`steps get`, `layouts get`, `activities get`), diffs and drift, run logs and
+step history, `code test`, and every other result. `KIZEN_OUTPUT=terminal`
+gives every key on any command.
 
 ### Everything mutating is plan → preview → confirm
 

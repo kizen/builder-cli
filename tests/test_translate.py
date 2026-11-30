@@ -22,11 +22,13 @@ from kizen_builder.tools.plans import PlanError
 from kizen_builder.translate import (
     diff_wire_payloads,
     live_to_payload,
+    planned_step_keys,
     resolve_exit_loop_targets,
     semantic_diff,
     synthesize_step_keys,
     synthesize_trigger_keys,
     validate_payload,
+    written_step_keys,
 )
 from tests.conftest import load_fixture, plain
 
@@ -41,8 +43,10 @@ ALL_FIXTURES = [
     "automations/create_and_modify_related.raw.json",
     "automations/email_received.raw.json",
     "automations/extraction_input_sources.raw.json",
+    "automations/find_single_record.raw.json",
     "automations/form_and_survey_triggers.raw.json",
     "automations/form_submission.raw.json",
+    "automations/goal_scheduled_activity_variable.raw.json",
     "automations/kitchen_sink_triggers.raw.json",
     "automations/llm_comparison.raw.json",
     "automations/loops.raw.json",
@@ -306,6 +310,28 @@ def test_orders_are_sequential(path: str) -> None:
     )
 
 
+def test_written_step_keys_match_the_planned_ones() -> None:
+    """The keys a write prints before it (planned from the sent order) are the
+    ones the server's response gives back."""
+    raw = load_fixture("automations/branching_test.raw.json")
+    sent = [
+        {**s, "key": f"spec_{i}"}
+        for i, s in enumerate(reversed(live_to_payload(raw)["steps"]))
+    ]
+
+    planned = planned_step_keys(sent)
+
+    assert planned == written_step_keys(sent, raw)
+    assert list(planned.values()) == list(synthesize_step_keys(raw).values())
+    assert planned[sent[-1]["key"]] == "s00_initialize_variable"
+
+
+def test_written_step_keys_are_empty_when_the_step_count_differs() -> None:
+    raw = load_fixture("automations/two_code_steps.raw.json")
+    sent = live_to_payload(raw)["steps"][:1]
+    assert written_step_keys(sent, raw) == {}
+
+
 @pytest.mark.parametrize("path", ALL_FIXTURES)
 def test_self_diff_is_empty(path: str) -> None:
     raw = load_fixture(path)
@@ -414,6 +440,20 @@ def test_mirrored_context_source_collapses_to_input_field(
     blk = _step_block(extraction_sources, "file_content_extraction", 2)
     assert blk["input_field"] == _CLAIM_ATTACHMENT
     assert "input_value_source" not in blk
+
+
+def test_a_doc_extraction_translates_to_image() -> None:
+    """A step saved as 'doc' fails when it runs; every write sends 'image'."""
+    raw = load_fixture("automations/extraction_input_sources.raw.json")
+    for step in raw["steps"]:
+        if step["step_type"] == "file_content_extraction":
+            step["action_file_content_extraction"]["data_type"] = "doc"
+    payload = live_to_payload(raw)
+    blocks = [
+        _step_block(payload, "file_content_extraction", i)
+        for i in range(len(_steps_by_type(payload, "file_content_extraction")))
+    ]
+    assert {blk["data_type"] for blk in blocks} == {"image"}
 
 
 def _extraction_step(block: dict):
@@ -585,6 +625,37 @@ def test_schedule_activity_sends_its_variable_binding_by_name() -> None:
     ]
 
 
+def test_goal_sends_its_scheduled_activity_variable_by_name() -> None:
+    """A read expands the goal trigger's variable; the write takes its name,
+    and its id is a 400. The automation's own activity_logged trigger reads
+    `null` and sends no such key (confirmed live 2026-11-25)."""
+    raw = load_fixture("automations/goal_scheduled_activity_variable.raw.json")
+    payload = live_to_payload(raw)
+    (goal,) = _steps_by_type(payload, "goal")
+    (goal_trigger,) = goal["step_goal"]["triggers"]
+    assert goal_trigger["trigger_activity_logged"] == {
+        "activity_type_id": "2ad15a97-d834-40d8-ab1a-5112ac2b70ad",
+        "scheduled_activity_variable": "act_id",
+    }
+    (top,) = [t for t in payload["triggers"] if t["type"] == "activity_logged"]
+    assert top["trigger_activity_logged"] == {
+        "activity_type_id": "2ad15a97-d834-40d8-ab1a-5112ac2b70ad"
+    }
+
+
+def test_unmodelled_goal_trigger_key_is_refused() -> None:
+    raw = load_fixture("automations/goal_scheduled_activity_variable.raw.json")
+    goal = next(s for s in raw["steps"] if s["step_type"] == "goal")
+    goal["step_goal"]["triggers"][0]["trigger_activity_logged"]["new_setting"] = "on"
+    with pytest.raises(PlanError) as e:
+        live_to_payload(raw)
+    key = synthesize_step_keys(raw)[goal["id"]]
+    assert str(e.value).startswith(
+        f"automation '{raw['name']}' step '{key}' goal trigger 'goal_trigger_0' "
+        "trigger_activity_logged: new_setting would be lost on PUT"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Read keys no builder models: refused rather than dropped on PUT
 # ---------------------------------------------------------------------------
@@ -706,6 +777,52 @@ def test_refused_read_is_a_cli_error(monkeypatch, verb: str) -> None:
     assert "new_setting would be lost on PUT" in result.stderr
 
 
+# Keys Kizen's 2026-11-23 release added, in the shapes read live 2026-11-25.
+# API-only, and a PUT that leaves them out keeps them, so they're never sent.
+_FALLBACK_APP = {
+    "id": "0b6f8f53-6f0e-4c39-9d5a-3f1c2a7e9b10",
+    "plugin_app_api_name": "openai",
+    "plugin_app_name": "OpenAI",
+    "disabled": False,
+    "secrets": [{"name": "api_key", "value": "sk-****"}],
+}
+_RELEASE_KEYS = {
+    "create_related_entity": {
+        "new_entity_owner_resolution": "update_if_blank",
+        "new_entity_stage_resolution": "update_if_blank",
+        "new_entity_fields": [
+            {
+                "id": "5d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
+                "field_to_modify": {"id": "e7f1ddd1-7861-4328-94b3-1f9008c81f24"},
+                "field_resolution": "overwrite",
+                "value_source": {"type": "specific_value", "value": "zz"},
+                "specific_field_value": "zz",
+                "field_value_mappings": [],
+            }
+        ],
+    },
+    "call_llm": {
+        "fallback_model_name": "openai/gpt-5.4-mini",
+        "fallback_business_plugin_app": _FALLBACK_APP,
+    },
+}
+
+
+def test_release_keys_are_read_and_never_sent() -> None:
+    raw = load_fixture("automations/branching_test.raw.json")
+    for step in raw["steps"]:
+        if step["step_type"] in _RELEASE_KEYS:
+            step[_block_field(step["step_type"])].update(
+                _RELEASE_KEYS[step["step_type"]]
+            )
+    payload = live_to_payload(raw)
+    for step in payload["steps"]:
+        keys = _RELEASE_KEYS.get(step["type"])
+        if keys:
+            assert not set(keys) & set(step[_block_field(step["type"])])
+    assert "sk-****" not in json.dumps(payload)
+
+
 def test_go_to_trigger_becomes_its_trigger_key() -> None:
     raw = load_fixture("automations/update_variable_goto_branching.raw.json")
     go_to = next(s for s in raw["steps"] if s["step_type"] == "go_to_automation_step")
@@ -741,6 +858,17 @@ def test_cc_team_member_normalized_to_id_dialect(kitchen: dict) -> None:
     by_type = {cc["type"]: cc for cc in ccs}
     assert all(isinstance(e, str) for e in by_type["employees"]["employee_ids"])
     assert "employees" not in by_type["employees"]  # read key
+
+
+@pytest.mark.parametrize(
+    "step_type", ["send_related_contact_email", "send_related_contact_text"]
+)
+def test_a_null_send_to_contact_field_reads_through(step_type: str) -> None:
+    raw = load_fixture("automations/kitchen_sink_triggers.raw.json")
+    step = next(s for s in raw["steps"] if s["step_type"] == step_type)
+    step[f"action_{step_type}"]["send_to_contact_field"] = None
+    block = _step_block(live_to_payload(raw), step_type)
+    assert block["send_to_contact_field"] is None
 
 
 def test_message_steps_reference_message_by_id(kitchen: dict) -> None:
@@ -1462,6 +1590,15 @@ def _static_list_source(payload: dict) -> dict:
     return _init_block(payload)["sources"][0]
 
 
+def _init_field_value_source(payload: dict) -> dict:
+    return next(
+        src
+        for step in _steps_by_type(payload, "initialize_variable")
+        for src in step["action_initialize_variable"]["sources"]
+        if src["source_type"] == "field_value"
+    )
+
+
 def _update_source(payload: dict) -> dict:
     (step,) = _steps_by_type(payload, "update_variable")
     return step["action_update_variable"]["sources"][0]
@@ -1480,7 +1617,13 @@ _SERVER_DEFAULTS = {
     "error_notification_email": ("loops", _top, "", "ops@example.com"),
     "deduplicate_array": ("loops", _init_block, False, True),
     "array_separator": ("loops", _static_list_source, "comma", "semicolon"),
-    "value_html": ("branching_test", _update_source, "", "<p>x</p>"),
+    "update_variable value_html": ("branching_test", _update_source, "", "<p>x</p>"),
+    "initialize_variable value_html": (
+        "kitchen_sink_triggers",
+        _init_field_value_source,
+        "",
+        "<p>x</p>",
+    ),
     "step description": (
         "loops",
         _step_zero,
