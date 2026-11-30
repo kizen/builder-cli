@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from kizen_builder.models.spec.automations_shared import (
     CodeStepInputConfig,
@@ -73,10 +73,46 @@ class ActionPluginCodeStepConfig(BaseModel):
         description="The step's `action_step_api_name` in the plugin's manifest.",
     )
     notify_plugin_developer_on_failure: bool = False
+    preview_user_id: str | None = Field(
+        default=None,
+        description=(
+            "The user whose preview of a business app the step runs. Null runs "
+            "the installed version. On update, a step whose id matches keeps "
+            "its live value when the spec leaves this out."
+        ),
+    )
     inputs: list[PluginCodeStepInputConfig] = Field(default_factory=list)
     outputs: list[CodeStepOutputConfig] = Field(default_factory=list)
     # Secret names, as for code_step: bare strings or {"name": ...}.
     secrets: list[Any] = Field(default_factory=list)
+
+
+def _check_destinations(block: Any) -> Any:
+    """The server 400s more than one destination on a step that isn't
+    advanced: "Multiple destinations are not allowed for non-advanced LLM
+    call actions" (confirmed live 2026-11-17 on all three LLM steps)."""
+    if len(block.destinations) > 1 and not block.is_advanced:
+        raise ValueError("more than one destination needs is_advanced: true")
+    return block
+
+
+_IS_ADVANCED_DESCRIPTION = "Must be true for more than one destination."
+_HTML_PROMPT_DESCRIPTION = "Leave it out: the CLI derives it from prompt."
+
+# The data_type Kizen's builder saves on each step; it has no control for it.
+# An extraction saved as 'doc' fails when it runs on a PDF (confirmed live
+# 2026-11-25), so the CLI always sends these and refuses any other value.
+FIXED_DATA_TYPES = {"file_content_extraction": "image", "audio_transcription": "audio"}
+
+
+def _check_data_type(value: str | None, step_type: str, why: str = "") -> str | None:
+    fixed = FIXED_DATA_TYPES[step_type]
+    if value is not None and value != fixed:
+        raise ValueError(
+            f"data_type '{value}' isn't one the builder uses: {step_type} always "
+            f"sends '{fixed}'{why}. Leave data_type out; the CLI sends '{fixed}'."
+        )
+    return value
 
 
 class ActionLlmCallConfig(BaseModel):
@@ -97,9 +133,9 @@ class ActionLlmCallConfig(BaseModel):
         )
     )
     prompt: str | None = None
-    html_prompt: str | None = None
+    html_prompt: str | None = Field(default=None, description=_HTML_PROMPT_DESCRIPTION)
     destinations: list[LlmDestinationConfig] = Field(default_factory=list)
-    is_advanced: bool = False
+    is_advanced: bool = Field(default=False, description=_IS_ADVANCED_DESCRIPTION)
     business_plugin_app_id: str | None = Field(
         default=None,
         description=(
@@ -172,6 +208,10 @@ class ActionLlmCallConfig(BaseModel):
         ),
     )
 
+    @model_validator(mode="after")
+    def _many_destinations_are_advanced(self) -> Self:
+        return _check_destinations(self)
+
 
 class ActionAudioTranscriptionConfig(BaseModel):
     """Config for `step_type: audio_transcription`. See
@@ -181,7 +221,7 @@ class ActionAudioTranscriptionConfig(BaseModel):
 
     model_name: str
     prompt: str | None = None
-    html_prompt: str | None = None
+    html_prompt: str | None = Field(default=None, description=_HTML_PROMPT_DESCRIPTION)
     input_field_ref: str | None = Field(
         default=None,
         description="'object.field' for the audio file field. Resolved to UUID at apply time.",
@@ -198,8 +238,11 @@ class ActionAudioTranscriptionConfig(BaseModel):
         ),
     )
     destinations: list[LlmDestinationConfig] = Field(default_factory=list)
-    is_advanced: bool = False
-    data_type: str | None = None
+    is_advanced: bool = Field(default=False, description=_IS_ADVANCED_DESCRIPTION)
+    data_type: str | None = Field(
+        default=None,
+        description="Leave it out: the CLI sends 'audio', as the builder does.",
+    )
     business_plugin_app_id: str | None = Field(
         default=None,
         description="See ActionLlmCallConfig.business_plugin_app_id.",
@@ -211,6 +254,15 @@ class ActionAudioTranscriptionConfig(BaseModel):
         description="See ActionLlmCallConfig.merge_field_validation.",
     )
 
+    @field_validator("data_type")
+    @classmethod
+    def _data_type_is_audio(cls, value: str | None) -> str | None:
+        return _check_data_type(value, "audio_transcription")
+
+    @model_validator(mode="after")
+    def _many_destinations_are_advanced(self) -> Self:
+        return _check_destinations(self)
+
 
 class ActionFileContentExtractionConfig(BaseModel):
     """Config for `step_type: file_content_extraction`. See
@@ -220,7 +272,7 @@ class ActionFileContentExtractionConfig(BaseModel):
 
     model_name: str
     prompt: str | None = None
-    html_prompt: str | None = None
+    html_prompt: str | None = Field(default=None, description=_HTML_PROMPT_DESCRIPTION)
     input_field_ref: str | None = Field(
         default=None,
         description="'object.field' for the file field. Resolved to UUID at apply time.",
@@ -237,8 +289,14 @@ class ActionFileContentExtractionConfig(BaseModel):
         ),
     )
     destinations: list[LlmDestinationConfig] = Field(default_factory=list)
-    is_advanced: bool = False
-    data_type: str | None = None
+    is_advanced: bool = Field(default=False, description=_IS_ADVANCED_DESCRIPTION)
+    data_type: str | None = Field(
+        default=None,
+        description=(
+            "Leave it out: the CLI sends 'image', as the builder does; it "
+            "reads PDF, JPG, JPEG and PNG."
+        ),
+    )
     business_plugin_app_id: str | None = Field(
         default=None,
         description="See ActionLlmCallConfig.business_plugin_app_id.",
@@ -249,3 +307,17 @@ class ActionFileContentExtractionConfig(BaseModel):
         default=None,
         description="See ActionLlmCallConfig.merge_field_validation.",
     )
+
+    @field_validator("data_type")
+    @classmethod
+    def _data_type_is_image(cls, value: str | None) -> str | None:
+        return _check_data_type(
+            value,
+            "file_content_extraction",
+            ", for PDF, JPG, JPEG and PNG files alike, and a step saved as 'doc' "
+            "fails when it runs",
+        )
+
+    @model_validator(mode="after")
+    def _many_destinations_are_advanced(self) -> Self:
+        return _check_destinations(self)

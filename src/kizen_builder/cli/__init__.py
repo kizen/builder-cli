@@ -38,6 +38,7 @@ from kizen_builder.cli import filters  # noqa: F401
 from kizen_builder.cli import team  # noqa: F401
 from kizen_builder.cli import permissions  # noqa: F401
 from kizen_builder.cli import service_accounts  # noqa: F401
+from kizen_builder.cli import business_variables  # noqa: F401
 from kizen_builder.cli import automations  # noqa: F401
 from kizen_builder.cli import steps  # noqa: F401
 from kizen_builder.cli import messages  # noqa: F401
@@ -47,11 +48,13 @@ from kizen_builder.cli import categories  # noqa: F401
 from kizen_builder.cli import filter_groups  # noqa: F401
 from kizen_builder.cli import quick_filters  # noqa: F401
 from kizen_builder.cli import columns  # noqa: F401
+from kizen_builder.cli import toolbar_templates  # noqa: F401
 from kizen_builder.cli import activities  # noqa: F401
 from kizen_builder.cli import activities_fields  # noqa: F401
 from kizen_builder.cli import activities_instances  # noqa: F401
 from kizen_builder.cli import forms  # noqa: F401
 from kizen_builder.cli import automations_write  # noqa: F401
+from kizen_builder.cli import automations_authoring  # noqa: F401
 from kizen_builder.cli import folders  # noqa: F401
 from kizen_builder.cli import mcp_servers  # noqa: F401
 from kizen_builder.cli import apply  # noqa: F401

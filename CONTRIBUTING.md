@@ -131,6 +131,7 @@ src/kizen_builder/
     client.py                    #   the shared httpx client + auth headers + GET retry; paginate() follows DRF next links
     activities.py                #   activity-type (loggable definition) CRUD
     automations.py               #   automation CRUD (automation2 namespace)
+    business.py                  #   business record: its business_variables list (read + replace)
     coderunner.py                #   POST /api/coderunner/run — code_step sandbox runner
     custom_objects.py            #   custom-object / category / field CRUD
     dashboards.py                #   dashboard + dashlet CRUD, sharing settings
@@ -139,19 +140,22 @@ src/kizen_builder/
     forms.py                     #   form/survey CRUD (base_path-shared with surveys)
     integration_secrets.py       #   integration-secret listing (read-only; values never kept)
     layouts.py                   #   record-layout CRUD (field/block arrangement)
-    mcp_servers.py               #   MCP server CRUD, tool catalogue, events history
+    mcp_servers.py               #   MCP server CRUD, tool catalogue, events history, upstream server reads
     messages.py                  #   automation-scoped message resources (notify_* step content)
     permissions.py               #   roles, permission groups, permissions catalog
     pipelines.py                 #   pipeline-stage CRUD + record stage-move
+    plugins.py                   #   installed plugins (bootstrap) and business apps
     records.py                   #   record-level reads/writes (custom objects + built-ins)
     saved_views.py               #   filter groups / quick filters / column templates
     schema.py                    #   schema lookups backing the filtering DSL
     service_accounts.py          #   service-account CRUD + history (strips the key from create)
     smart_connectors.py          #   smart-connector CRUD, scripts, executions
     team.py                      #   team-member reads + role changes
+    toolbar_templates.py         #   toolbar template CRUD
   tools/                         # Tool functions. What the CLI mostly calls.
     activities.py                #   list/get activity types + logged/scheduled reads
     automations.py               #   get/list/show/roundtrip/start, executions, step patching
+    business_variables.py        #   list business variables
     coderunner.py                #   run a code_step script standalone via /api/coderunner/run
     dashboards.py                #   list/detail, sharing helpers, config builders
     dashlet_templates.py         #   generate a ready-to-edit dashlet config by type
@@ -159,7 +163,7 @@ src/kizen_builder/
     form_ui.py                   #   build a form/survey's visual, submittable page layout
     forms.py                     #   list/get forms and surveys (base_path-shared)
     layouts.py                   #   list/get, block helpers, inject_layout_ids
-    mcp_servers.py               #   resolve/list/get MCP servers, tool catalogue, history
+    mcp_servers.py               #   resolve/list/get MCP servers, tool catalogue, history, upstream server reads
     messages.py                  #   automation message content (notify_* step templates)
     objects.py                   #   list_objects(), get_object(api_name)
     permission_builder.py        #   enumerate/build/mutate the full permission-group structure
@@ -188,9 +192,11 @@ src/kizen_builder/
         variables.py             #       suggest_execution_variables()
     steps.py                     #   step-graph surgery (find/edit/insert/remove, validation)
     team.py                      #   search, get, resolve a member
+    toolbar_templates.py         #   list/find toolbar templates, entry catalog, to_spec
     planners/                    #   plan_* tools — produce Plans, never mutate
       activities.py              #     plan_create/update/delete activity types + fields
       automations.py             #     plan_create_automation, plan_update_automation
+      business_variables.py      #     plan_set/delete one business variable (whole-list PATCH)
       dashboards.py              #     plan_create_dashboard, plan_update_dashboard
       fields.py                  #     plan_create_field, plan_update_field
       forms.py                   #     plan_create/update/delete forms/surveys + fields
@@ -204,11 +210,13 @@ src/kizen_builder/
       saved_views.py             #     plan_create/update/delete the three saved-view kinds
       service_accounts.py        #     plan_create/update/delete integration service accounts
       team.py                    #     plan_update_team_member_roles
+      toolbar_templates.py       #     plan_create/update/delete toolbar templates
   filtering.py                   # Filter DSL (Field, All/Any, search/filter-config rendering).
   translate.py                   # Automation GET → PUT wire translation.
   models/spec/                   # Pydantic shapes for desired state (spec inputs);
                                   #   package, one module per cluster — see __init__.py.
-    mcp_servers.py               #   MCPServerDef + its sharing block
+    mcp_servers.py               #   MCPServerDef + its sharing block and upstreams
+    toolbar_templates.py         #   ToolbarTemplateDef + ToolbarEntryDef
   output.py                      # Shared table/json/csv output layer for read commands.
   cli/                           # Typer wrappers around tools/. The `kizen` command.
     __init__.py                  #   exports `app`; imports every module below, IN ORDER
@@ -227,6 +235,7 @@ src/kizen_builder/
     team.py                      #   kizen team
     permissions.py               #   kizen roles + kizen permissions
     service_accounts.py          #   kizen service-accounts
+    business_variables.py        #   kizen business-variables
     automations.py               #   kizen automations — reads, start, diagnostics
     steps.py                     #   kizen automations steps
     messages.py                  #   kizen messages
@@ -236,6 +245,7 @@ src/kizen_builder/
     filter_groups.py             #   kizen filter-groups
     quick_filters.py             #   kizen quick-filters
     columns.py                   #   kizen columns
+    toolbar_templates.py         #   kizen toolbar-templates
     activities.py                #   kizen activities — types + shared object resolution
     activities_fields.py         #   kizen activities fields (+ options)
     activities_instances.py      #   kizen activities logged / scheduled
@@ -268,6 +278,8 @@ src/kizen_builder/
 
   docs/                          # Ships in the wheel. Served by `kizen docs show`.
     operating.md                 #   how to operate an env (the manual)
+    environments.md              #   profiles, credential store, app-builder variables
+    verifying.md                 #   what to check in the browser after a write
     commands.md                  #   the command map
     reference.md                 #   thin router + cross-surface conventions
     filters.md                   #   filter DSL, wire format, per-type ops (cross-cutting)
@@ -277,6 +289,7 @@ src/kizen_builder/
 docs/                            # Repo-only. Never ships. Maintainer procedures.
   ARCHITECTURE.md
   RELEASING.md
+  automations-wire.md            #   automation2 read/write dialects, transforms, wire keys
 
 .kizen/profile                    # non-secret pin: profile name + business_id
 ~/.config/kizen/credentials.toml  # central secret store (0600), never committed
@@ -294,6 +307,8 @@ An *environment* folder is much smaller: a `.kizen/profile` pin plus the
 
 **A new command on an existing surface.** Document the entity in its existing
 `docs/specs/<surface>.md` — spec shape above the divider, wire behavior below.
+Automations are the exception: their wire behavior is in
+[`docs/automations-wire.md`](docs/automations-wire.md).
 Give the command a Typer `epilog` pointing at `kizen docs show <surface>` (grep
 `epilog=` under `cli/` for the pattern). `tests/test_docs_specs_links.py` fails
 if an epilog names a topic that doesn't resolve.
@@ -328,6 +343,12 @@ rename a flag, keep the old spelling as a hidden option and call
 `code-steps` — goes at the root of `src/kizen_builder/docs/` rather than under
 `specs/`, and must be added to `GUIDE_TOPICS` in `docs.py`.
 
+**Doc size.** `tests/test_docs.py::test_every_topic_fits_its_size_cap` caps
+`docs show automation` at 12 KB, `operating` at 8 KB and every other topic at
+34 KB. The in-app agent cuts `docs show` at 64,000 characters (every other
+command at 20,000), so the rules go first. A topic that outgrows its cap moves per-type facts onto the
+step-type cards or splits off a topic; it doesn't drop them.
+
 **Printing text the CLI didn't write.** `console.print` parses its string as
 rich markup and emoji shortcodes, so SQL, code, logs and server messages can
 crash it (`[/.-]`) or lose text (`row[field]`, the `:cd:` in an IPv6
@@ -337,6 +358,9 @@ console from hard-wrapping long lines). When a remote value sits inside our
 own styling, escape only the value and pass `emoji=False`:
 `err_console.print(f"[red]error:[/red] {escape(str(e))}", emoji=False)`, with
 `escape` from `rich.markup`. A table cell takes `rich.text.Text(value)`.
+The 220 columns hold in a terminal only: piped, `console` and `err_console`
+print a table as plain `| a | b |` rows, so a cell has to carry its meaning in
+plain text, not in a style or a nested renderable.
 
 **Reading a file the user named.** Read it through `read_text_file(path,
 "--flag")`, or `read_json_file` when it holds JSON, and parse JSON from a flag
@@ -370,13 +394,26 @@ exit 1 from any command, and anything else into `error: internal: …`.
    read makes `translate` refuse the automation, and
    `test_every_captured_read_key_is_classified` fails on a fixture that has
    one.
-6. Update the wired list in `src/kizen_builder/docs/specs/automation.md`.
+6. Give the type a one-line purpose in `STEP_PURPOSES` or
+   `TRIGGER_PURPOSES`, next to the registry; `kizen automations step-types`
+   lists it from there, and `tests/test_step_catalog.py` fails without one.
+   If the block has a key whose value decides which other keys it carries,
+   add a `Guide` for it in `tools/step_catalog.py`: an entry per shape, and
+   what each option needs.
 7. If the type has an enum-typed field whose valid values you've confirmed
    (live, in a fixture, or via the drift snapshot once it captures enum
    values), add them to `KNOWN_ENUM_CHOICES` / `KNOWN_ENUM_CHOICES_TRIGGERS`
    in `tools/planners/automations.py` rather than only writing them into
-   `automation.md` prose — that's what turns a future rejection of the same
+   doc prose — that's what turns a future rejection of the same
    value into a message naming the alternatives instead of a guessing game.
+
+A wire fact the type taught you (a read shape the write refuses, a key that
+differs from the spec) goes in
+[`docs/automations-wire.md`](docs/automations-wire.md). What a spec author
+needs while writing one step goes in the type's model descriptions or in
+`Guide.notes` in `tools/step_catalog.py`, which `step-types show <type>`
+prints. A rule for the whole graph goes in `kizen docs show automation`, and a
+worked multi-step automation in `kizen docs show automation-patterns`.
 
 Wiring a new type also widens the drift suite's scope, which will fail until
 someone covers it.
@@ -429,6 +466,7 @@ The target comes from your shell, so it stays out of the repo.
 | …automations | `test_roundtrip_automations.py` | The same, for **every** wired step and trigger type rather than one representative payload. Two meta-tests reconcile the covered set against `_STEP_BUILDERS`/`_TRIGGER_BUILDERS`. |
 | …records | `test_roundtrip_records.py` | Create/update/upsert (both branches)/bulk-field-value/delete against a real object, including the bare-scalar `bulk-change-field-value` wire quirk and a delete-then-refetch 404. |
 | …filtering | `test_roundtrip_filtering.py` | The DSL resolved to a real search query against real records — that the *right records* come back, not just the shape — plus a filter-group round trip proving a read-back `config` is wire-shaped passthrough. |
+| …business variables | `test_roundtrip_business_variables.py` | Create, update and delete through the whole-list PATCH leave every other variable unchanged by id, and apply refuses a plan another write made stale. |
 | Fixture fidelity | `test_fixture_fidelity.py` | Whether the committed `tests/fixtures/*.json` files still match live shape, as a structural key-shape diff: fixture keys must exist live, extra live keys are fine. |
 
 Fixtures shared by more than one round-trip module (`drift_object`,
@@ -436,7 +474,7 @@ Fixtures shared by more than one round-trip module (`drift_object`,
 fixture defined in a test module is invisible to every other module.
 
 You need both halves. `GET /api/docs/schema` returns a real OpenAPI 3.0
-document (~576 paths, ~1,400 component schemas), but it doesn't match the live
+document (~619 paths, ~1,490 component schemas), but it doesn't match the live
 API: it declares `PermissionGroupRequest` as having exactly one field
 while the live endpoint takes a ~35 KB body, documents the automation step
 envelope in the read dialect rather than the write one, and leaves `pipeline`

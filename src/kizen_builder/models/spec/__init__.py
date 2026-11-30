@@ -84,6 +84,7 @@ from kizen_builder.models.spec.automations_actions_control import (
     StepGoalConfig,
     StepLoopConfig,
     ActionGoToAutomationStepConfig,
+    ActionExitLoopConfig,
     ActionStopExecutionConfig,
     ActionArchiveRecordConfig,
     ActionModifyAutomationConfig,
@@ -107,6 +108,7 @@ from kizen_builder.models.spec.automations_actions_data import (
     ActionChangeFieldValueConfig,
     ActionCreateRelatedEntityConfig,
     ActionModifyRelatedEntitiesConfig,
+    FieldChangeConfig,
     ActionModifyRelatedEntitiesAutomationConfig,
     ActionSearchRecordsConfig,
     ActionInitializeVariableConfig,
@@ -133,11 +135,16 @@ from kizen_builder.models.spec.dashboards import (
     ColumnTemplateDef,
     LayoutDef,
 )
+from kizen_builder.models.spec.toolbar_templates import (
+    ToolbarEntryDef,
+    ToolbarTemplateDef,
+)
 from kizen_builder.models.spec.mcp_servers import (
     MCPServerApiName,
     SharingBuckets,
     MCPServerSharing,
     MCPServerDef,
+    UpstreamSelection,
 )
 from kizen_builder.models.spec.email_templates import (
     ColumnPreset,
@@ -302,8 +309,10 @@ __all__ = [
     "ActionStartAutomationConfig",
     "ActionModifyAutomationConfig",
     "ActionModifyRelatedEntitiesConfig",
+    "FieldChangeConfig",
     "ActionModifyRelatedEntitiesAutomationConfig",
     "ActionGoToAutomationStepConfig",
+    "ActionExitLoopConfig",
     "ActionInitializeVariableConfig",
     "ActionUpdateVariableConfig",
     "ActionMathOperatorConfig",
@@ -320,10 +329,13 @@ __all__ = [
     "QuickFilterDef",
     "ColumnTemplateDef",
     "LayoutDef",
+    "ToolbarEntryDef",
+    "ToolbarTemplateDef",
     "MCPServerApiName",
     "SharingBuckets",
     "MCPServerSharing",
     "MCPServerDef",
+    "UpstreamSelection",
     "ColumnPreset",
     "COLUMN_FRACTIONS",
     "TextBlockDef",
