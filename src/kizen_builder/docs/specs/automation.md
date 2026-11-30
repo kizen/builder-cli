@@ -167,7 +167,8 @@ Kizen PUT would reset, such as an LLM step's `merge_field_validation` and MCP
 server, a stop's `action`, a plugin step's `preview_user_id`, an
 `update_variable`'s `value_resolution`, an `initialize_variable`'s
 `is_return_variable`, an `exit_loop`'s target loop, a
-`schedule_activity`'s `target_variable`, and a goal's Activity Logged
+`schedule_activity`'s `target_variable`, a `find_single_record`'s no-match,
+many-match and conflict choices, and a goal's Activity Logged
 `scheduled_activity_variable`.
 `--dry-run` names them as `keeps_live=[<key>, …]`. Kizen gives a goal's
 triggers new ids on every save, so inside a goal step matched by `id`, a
@@ -198,7 +199,7 @@ repair, so escalate to Kizen.
 - `kizen docs show automation-patterns`: worked multi-step automations.
 - `kizen docs show automation-step`: editing or adding **one** step.
 - `kizen docs show automation-runtime`: starting, watching and pausing runs.
-- `kizen docs show filters`: condition and `search_records` filter shapes.
+- `kizen docs show filters`: condition and search-step filter shapes.
 - `kizen docs show code-steps`: writing and testing a `code_step`'s Python.
 - `kizen docs show email-templates`: the message resource and merge fields.
 - `kizen docs show activity`: activity types and branching on what was logged.

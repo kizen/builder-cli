@@ -534,6 +534,7 @@ _VARIABLE_REFS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "goal": (("triggers[].trigger_activity_logged.scheduled_activity_variable", "id"),),
     "search_records": (("destination_variable", "array"),),
+    "find_single_record": (("destination.variable", ""),),
     "update_variable": (("variable", ""), ("sources[].variable", "")),
     "initialize_variable": (("sources[].variable", ""),),
     "call_llm": (("destinations[].variable", ""),),
