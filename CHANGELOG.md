@@ -14,6 +14,18 @@ called out explicitly under **Changed** or **Removed**.
 
 ## [Unreleased]
 
+### Added
+
+- **`kizen business-apps list|steps`** shows every installed plugin and
+  business app and the automation steps each ships. `steps <api_name>
+  <step>` prints a step's inputs and outputs and a `plugin_code_step` block
+  that binds every required one.
+- **`--dry-run` checks plugin steps** against the installed plugin. A plugin
+  that isn't installed, a step it doesn't ship, or a required input or output
+  left unbound is now a plan error with a did-you-mean, not a 400 at apply.
+  An input or output name the step doesn't take is a warning: Kizen saves it,
+  but the step never receives it.
+
 ## [0.8.0] — 2026-11-30
 
 ### Added

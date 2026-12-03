@@ -254,7 +254,7 @@ def steps_edit(
             live_step=step,
         )
         normalized = auto_tools.normalize_step_patch(
-            dict(patch), key, step["type"], payload, target_object
+            dict(patch), key, step["type"], payload, target_object, warnings
         )
         cfg = _block_field_for(step["type"])
         defaults = step_planned_defaults(
@@ -330,7 +330,7 @@ def steps_add(
                 payload, loop, closer, item, parent_key, branch, adopt
             )
         else:
-            wire = auto_tools.build_wire_step(spec, payload, target_object)
+            wire = auto_tools.build_wire_step(spec, payload, target_object, warnings)
             step_type = spec["step_type"]
             cfg = _block_field_for(step_type)
             defaults = step_planned_defaults(
