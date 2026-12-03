@@ -26,6 +26,12 @@ called out explicitly under **Changed** or **Removed**.
   An input or output name the step doesn't take is a warning: Kizen saves it,
   but the step never receives it.
 
+### Fixed
+
+- **`automations steps add|edit|remove` print each warning once**, and a
+  warning from checking the step spec no longer hides the others, such as a
+  loop with no way out.
+
 ## [0.8.0] — 2026-11-30
 
 ### Added

@@ -119,7 +119,7 @@ def _run_step_patch(
         except ValidationError as e:
             exit_spec_errors(e)
         if warnings:
-            result["warnings"] = warnings
+            result["warnings"] = [*result.get("warnings", []), *warnings]
         return result
 
     preview = patch(execute=False)
@@ -137,8 +137,6 @@ def _run_step_patch(
             emoji=False,
             soft_wrap=True,
         )
-        for w in preview.get("warnings", []):
-            err_console.print(f"[yellow]warning:[/yellow] {escape(w)}", emoji=False)
         if preview["validation_problems"]:
             console.print("[red]step graph INVALID — refusing to apply:[/red]")
             for p in preview["validation_problems"]:
